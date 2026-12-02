@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, MapPin, AlertCircle } from "lucide-react";
 import type { Sensor } from "../types/device";
 import { useFarmZones } from "@/features/farms/hooks/use-farm-zones";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface UpdateSensorAreaModalProps {
     sensor: Sensor | null;
@@ -96,21 +97,19 @@ export default function UpdateSensorAreaModal({
                         <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                             Target Zone
                         </label>
-                        <select
+                        <SearchableSelect
                             value={zoneId}
-                            onChange={(e) => {
-                                setZoneId(e.target.value);
+                            onChange={(val) => {
+                                setZoneId(val);
                                 setBlockId("");
                             }}
-                            className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
-                        >
-                            <option value="">Whole Farm (No specific zone)</option>
-                            {zones.map((z) => (
-                                <option key={z.id} value={String(z.id)}>
-                                    Zone: {z.name}
-                                </option>
-                            ))}
-                        </select>
+                            options={zones.map((z) => ({ value: String(z.id), label: `Zone: ${z.name}` }))}
+                            placeholder="Whole Farm (No specific zone)"
+                            searchPlaceholder="Search zone..."
+                            selectedTitle="Selected Zone"
+                            availableTitle="Available Zones"
+                            allowClear
+                        />
                     </div>
 
                     {zoneId && (
@@ -118,33 +117,31 @@ export default function UpdateSensorAreaModal({
                             <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                                 Target Block (Optional)
                             </label>
-                            <select
+                            <SearchableSelect
                                 value={blockId}
-                                onChange={(e) => setBlockId(e.target.value)}
-                                className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
-                            >
-                                <option value="">Entire Zone (No specific block)</option>
-                                {availableBlocks.map((b) => (
-                                    <option key={b.id} value={String(b.id)}>
-                                        Block: {b.name}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={setBlockId}
+                                options={availableBlocks.map((b) => ({ value: String(b.id), label: `Block: ${b.name}` }))}
+                                placeholder="Entire Zone (No specific block)"
+                                searchPlaceholder="Search block..."
+                                selectedTitle="Selected Block"
+                                availableTitle="Available Blocks"
+                                allowClear
+                            />
                         </div>
                     )}
 
-                    <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-4 border-t border-gray-100 dark:border-gray-800">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="rounded-full px-4 py-2 text-xs font-semibold text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                            className="w-full sm:w-auto rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-5 py-2.5 sm:py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-5 py-2 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-6 py-2.5 sm:py-2 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
                         >
                             <span>Save Area</span>
                         </button>

@@ -409,6 +409,7 @@ export default function DeviceDetailView({
                                     <SensorCard
                                         key={sensor.id}
                                         sensor={sensor}
+                                        deviceId={deviceId}
                                         sensorTypeInfo={getSensorType(sensor.sensorType)}
                                         canManage={canManageSensors}
                                         isAdmin={isAuthorizedAdmin}

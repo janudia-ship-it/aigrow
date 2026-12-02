@@ -27,6 +27,7 @@ import {
     updateActuatorSchedule,
     deleteActuatorSchedule,
 } from "../services/device-service";
+import AlarmTimePicker from "./alarm-time-picker";
 
 interface ActuatorSchedulesModalProps {
     actuator: Actuator | null;
@@ -115,9 +116,8 @@ export default function ActuatorSchedulesModal({
     const [selectedWeekdays, setSelectedWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
 
     // Duration builder state
-    const [durationHours, setDurationHours] = useState<number>(0);
-    const [durationMinutes, setDurationMinutes] = useState<number>(15);
-    const [durationSeconds, setDurationSeconds] = useState<number>(0);
+    const [durationUnit, setDurationUnit] = useState<"hours" | "minutes" | "seconds">("minutes");
+    const [durationValue, setDurationValue] = useState<number>(15);
 
     // Close menu when clicking outside
     useEffect(() => {
@@ -179,9 +179,8 @@ export default function ActuatorSchedulesModal({
         setSelectedHours([8]);
         setIsEveryDay(true);
         setSelectedWeekdays([1, 2, 3, 4, 5]);
-        setDurationHours(0);
-        setDurationMinutes(15);
-        setDurationSeconds(0);
+        setDurationUnit("minutes");
+        setDurationValue(15);
         setFormError(null);
         setView("create");
     };
@@ -212,25 +211,21 @@ export default function ActuatorSchedulesModal({
             setIsEveryDay(true);
         }
 
-        // Parse duration
+        // Parse duration into cleanest unit
         const dur = schedule.durationSeconds || 0;
-        setDurationHours(Math.floor(dur / 3600));
-        setDurationMinutes(Math.floor((dur % 3600) / 60));
-        setDurationSeconds(dur % 60);
+        if (dur > 0 && dur % 3600 === 0) {
+            setDurationUnit("hours");
+            setDurationValue(dur / 3600);
+        } else if (dur > 0 && dur % 60 === 0) {
+            setDurationUnit("minutes");
+            setDurationValue(dur / 60);
+        } else {
+            setDurationUnit("seconds");
+            setDurationValue(dur);
+        }
 
         setFormError(null);
         setView("edit");
-    };
-
-    const toggleHour = (hour: number) => {
-        setSelectedHours((prev) => {
-            if (prev.includes(hour)) {
-                if (prev.length <= 1) return prev; // keep at least 1
-                return prev.filter((h) => h !== hour);
-            } else {
-                return [...prev, hour].sort((a, b) => a - b);
-            }
-        });
     };
 
     const toggleWeekday = (day: number) => {
@@ -268,10 +263,9 @@ export default function ActuatorSchedulesModal({
             return;
         }
 
-        const calculatedDuration =
-            (Number(durationHours) || 0) * 3600 +
-            (Number(durationMinutes) || 0) * 60 +
-            (Number(durationSeconds) || 0);
+        const multiplier =
+            durationUnit === "hours" ? 3600 : durationUnit === "minutes" ? 60 : 1;
+        const calculatedDuration = Math.max(0, Number(durationValue) || 0) * multiplier;
 
         if (calculatedDuration < 1 || calculatedDuration > 86400) {
             setFormError("Duration must be between 1 second and 86,400 seconds (24 hours).");
@@ -445,11 +439,10 @@ export default function ActuatorSchedulesModal({
                                     {schedules.map((schedule) => (
                                         <div
                                             key={schedule.id}
-                                            className={`rounded-xl border p-4 space-y-3 transition ${
-                                                schedule.isEnabled
-                                                    ? "border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/40 dark:bg-[#142623]/30"
-                                                    : "border-gray-200/60 dark:border-gray-800/60 bg-gray-50/50 dark:bg-gray-900/30 opacity-75"
-                                            }`}
+                                            className={`rounded-xl border p-4 space-y-3 transition ${schedule.isEnabled
+                                                ? "border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/40 dark:bg-[#142623]/30"
+                                                : "border-gray-200/60 dark:border-gray-800/60 bg-gray-50/50 dark:bg-gray-900/30 opacity-75"
+                                                }`}
                                         >
                                             {/* Schedule Header */}
                                             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -475,11 +468,10 @@ export default function ActuatorSchedulesModal({
                                                                 onClick={() => handleQuickToggleEnabled(schedule)}
                                                                 disabled={actionLoading}
                                                                 title={schedule.isEnabled ? "Click to disable schedule" : "Click to enable schedule"}
-                                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                                                                    schedule.isEnabled
-                                                                        ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
-                                                                        : "bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
-                                                                }`}
+                                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${schedule.isEnabled
+                                                                    ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
+                                                                    : "bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                                                                    }`}
                                                             >
                                                                 <Power size={11} />
                                                                 <span>{schedule.isEnabled ? "Enabled" : "Disabled"}</span>
@@ -630,22 +622,20 @@ export default function ActuatorSchedulesModal({
                                         <button
                                             type="button"
                                             onClick={() => setIsEveryDay(true)}
-                                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                                                isEveryDay
-                                                    ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
-                                                    : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
-                                            }`}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${isEveryDay
+                                                ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
+                                                : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                                                }`}
                                         >
                                             Every Day (*)
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setIsEveryDay(false)}
-                                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                                                !isEveryDay
-                                                    ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
-                                                    : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
-                                            }`}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${!isEveryDay
+                                                ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
+                                                : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                                                }`}
                                         >
                                             Specific Days
                                         </button>
@@ -661,11 +651,10 @@ export default function ActuatorSchedulesModal({
                                                     key={day.value}
                                                     type="button"
                                                     onClick={() => toggleWeekday(day.value)}
-                                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                                                        isSelected
-                                                            ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A] border-[#004C4B] dark:border-[#00E5A3]"
-                                                            : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-gray-400"
-                                                    }`}
+                                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${isSelected
+                                                        ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A] border-[#004C4B] dark:border-[#00E5A3]"
+                                                        : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-gray-400"
+                                                        }`}
                                                 >
                                                     {day.label}
                                                 </button>
@@ -675,96 +664,102 @@ export default function ActuatorSchedulesModal({
                                 )}
                             </div>
 
-                            {/* Execution Hours & Minute */}
-                            <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                    Execution Time (Hours & Minute)
-                                </label>
-
-                                {/* Minute input */}
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs text-gray-500 dark:text-gray-400">At Minute:</span>
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        max={59}
-                                        value={selectedMinute}
-                                        onChange={(e) => setSelectedMinute(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
-                                        className="w-20 px-2.5 py-1 text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1A1A1E] text-gray-800 dark:text-gray-100 font-semibold"
-                                    />
-                                    <span className="text-xs text-gray-400">(0 to 59)</span>
-                                </div>
-
-                                {/* Hours grid */}
-                                <div className="space-y-1">
-                                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                                        At Hour(s) (click to toggle):
-                                    </span>
-                                    <div className="grid grid-cols-6 sm:grid-cols-8 gap-1 pt-1">
-                                        {Array.from({ length: 24 }).map((_, h) => {
-                                            const isSelected = selectedHours.includes(h);
-                                            const label = `${h.toString().padStart(2, "0")}:00`;
-                                            return (
-                                                <button
-                                                    key={h}
-                                                    type="button"
-                                                    onClick={() => toggleHour(h)}
-                                                    className={`py-1 text-[11px] font-mono rounded border text-center transition cursor-pointer ${
-                                                        isSelected
-                                                            ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A] border-[#004C4B] dark:border-[#00E5A3] font-bold"
-                                                            : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-gray-400"
-                                                    }`}
-                                                >
-                                                    {label}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
+                            {/* Execution Time (Alarm-style Time Picker) */}
+                            <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
+                                <AlarmTimePicker
+                                    selectedHours={selectedHours}
+                                    selectedMinute={selectedMinute}
+                                    onChangeHours={setSelectedHours}
+                                    onChangeMinute={setSelectedMinute}
+                                />
                             </div>
 
                             {/* Run Duration Section */}
-                            <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                    Run Duration (Actuator stays ON)
-                                </label>
-                                <div className="grid grid-cols-3 gap-2">
-                                    <div>
-                                        <label className="text-[10px] text-gray-400">Hours (0-24)</label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            max={24}
-                                            value={durationHours}
-                                            onChange={(e) => setDurationHours(Math.max(0, Math.min(24, Number(e.target.value) || 0)))}
-                                            className="w-full text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1A1A1E] px-2.5 py-1.5 text-gray-800 dark:text-gray-100 font-semibold"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-[10px] text-gray-400">Minutes (0-59)</label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            max={59}
-                                            value={durationMinutes}
-                                            onChange={(e) => setDurationMinutes(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
-                                            className="w-full text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1A1A1E] px-2.5 py-1.5 text-gray-800 dark:text-gray-100 font-semibold"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-[10px] text-gray-400">Seconds (0-59)</label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            max={59}
-                                            value={durationSeconds}
-                                            onChange={(e) => setDurationSeconds(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
-                                            className="w-full text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1A1A1E] px-2.5 py-1.5 text-gray-800 dark:text-gray-100 font-semibold"
-                                        />
+                            <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                        Run Duration (Actuator stays ON)
+                                    </label>
+                                    <div className="inline-flex rounded-full dark:bg-[#1C1C1E] p-1 text-xs self-start sm:self-auto">
+                                        {/* Value Display Box */}
+                                        {(() => {
+                                            const mult =
+                                                durationUnit === "hours" ? 3600 : durationUnit === "minutes" ? 60 : 1;
+                                            const totalSec = Math.max(0, Number(durationValue) || 0) * mult;
+                                            return (
+                                                <div className="rounded-2xl bg-[#EEF4F1]/80 dark:bg-[#142623]/80 border border-[#004C4B]/20 dark:border-[#00E5A3]/25 px-4 py-2.5 flex items-center justify-between">
+                                                    <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                                                        Duration :
+                                                    </span>
+                                                    <div className="text-right">
+                                                        <span className="text-sm font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                                            {formatDuration(totalSec)}
+                                                        </span>
+                                                        <span className="ml-1.5 text-[11px] font-mono text-gray-400">
+                                                            ({totalSec}s)
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
-                                <span className="text-[11px] text-gray-500">
-                                    Total: {formatDuration(durationHours * 3600 + durationMinutes * 60 + durationSeconds)} (between 1s and 86,400s)
+
+                                <div className="grid grid-cols-2 sm:grid-cols-2 gap-5 items-center">
+                                    {/*Toggle Button for select Hours, Minutes and Seconds */}
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        {(
+                                            [
+                                                { id: "hours", label: "Hours" },
+                                                { id: "minutes", label: "Minutes" },
+                                                { id: "seconds", label: "Seconds" },
+                                            ] as const
+                                        ).map((unit) => {
+                                            const active = durationUnit === unit.id;
+                                            return (
+                                                <button
+                                                    key={unit.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setDurationUnit(unit.id);
+                                                        const maxForUnit =
+                                                            unit.id === "hours" ? 24 : unit.id === "minutes" ? 1440 : 86400;
+                                                        setDurationValue((prev) =>
+                                                            Math.max(1, Math.min(maxForUnit, prev || 1))
+                                                        );
+                                                    }}
+                                                    className={`px-3 py-1 rounded-full font-semibold text-sm transition cursor-pointer ${active
+                                                        ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A] shadow-xs"
+                                                        : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+                                                        }`}
+                                                >
+                                                    {unit.label}
+                                                </button>
+                                            );
+                                        })
+                                        }
+                                        {/* Value Input */}
+                                        <div>
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={durationUnit === "hours" ? 24 : durationUnit === "minutes" ? 1440 : 86400}
+                                                value={durationValue}
+                                                onChange={(e) => {
+                                                    const maxVal =
+                                                        durationUnit === "hours" ? 24 : durationUnit === "minutes" ? 1440 : 86400;
+                                                    setDurationValue(Math.max(0, Math.min(maxVal, Number(e.target.value) || 0)));
+                                                }}
+                                                placeholder={`Enter ${durationUnit}`}
+                                                className="w-32 rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-4 py-2.5 text-sm font-semibold text-gray-800 dark:text-gray-100 focus:border-[#004C4B] focus:ring-2 focus:ring-[#00E5A3]/35 dark:focus:border-[#00E5A3] dark:focus:ring-[#00E5A3]/25 focus:outline-none transition"
+                                            />
+                                        </div>
+                                    </div>
+
+                                </div>
+
+                                <span className="block text-[11px] text-gray-400">
+                                    Allowed range: 1 second to 24 hours (86,400s).
                                 </span>
                             </div>
 

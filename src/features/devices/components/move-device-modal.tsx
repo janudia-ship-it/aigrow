@@ -5,6 +5,7 @@ import { X, ArrowRightLeft, Info, ChevronDown } from "lucide-react";
 import { useFarms } from "@/features/farms/hooks/use-farms";
 import { useFarmZones } from "@/features/farms/hooks/use-farm-zones";
 import { moveDevice } from "../services/device-service";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface MoveDeviceModalProps {
     device: {
@@ -172,66 +173,66 @@ export default function MoveDeviceModal({
                 <form onSubmit={handleSubmit} className="space-y-4">
                     {/* Destination Farm */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                             Destination Farm <span className="text-red-500">*</span>
                         </label>
-                        <select
-                            value={targetFarmId}
-                            onChange={handleFarmChange}
+                        <SearchableSelect
+                            value={targetFarmId === "" ? "" : String(targetFarmId)}
+                            onChange={(val) => {
+                                const farmIdNum = val ? Number(val) : "";
+                                setTargetFarmId(farmIdNum);
+                                setTargetZoneId("");
+                                setTargetBlockId("");
+                            }}
+                            options={farms.map((f) => ({ value: String(f.id), label: f.name }))}
+                            placeholder="Select a farm"
+                            searchPlaceholder="Search farm..."
+                            selectedTitle="Selected Farm"
+                            availableTitle="Available Farms"
                             disabled={submitting || farmsLoading}
-                            required
-                            className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B] dark:focus:ring-[#00E5A3] transition cursor-pointer"
-                        >
-                            <option value="" disabled>Select a farm</option>
-                            {farms.map((f) => (
-                                <option key={f.id} value={f.id}>
-                                    {f.name}
-                                </option>
-                            ))}
-                        </select>
+                        />
                     </div>
 
                     {/* Destination Zone (Optional) */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                             Zone <span className="text-xs text-gray-400 font-normal">(Optional)</span>
                         </label>
-                        <select
-                            value={targetZoneId}
-                            onChange={handleZoneChange}
+                        <SearchableSelect
+                            value={targetZoneId === "" ? "" : String(targetZoneId)}
+                            onChange={(val) => {
+                                setTargetZoneId(val);
+                                setTargetBlockId("");
+                            }}
+                            options={zones.map((z) => ({ value: String(z.id), label: z.name, badge: z.zoneType }))}
+                            placeholder="Placed directly on farm (No zone)"
+                            searchPlaceholder="Search zone..."
+                            selectedTitle="Selected Zone"
+                            availableTitle="Available Zones"
+                            allowClear
                             disabled={submitting || zonesLoading || targetFarmId === ""}
-                            className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B] dark:focus:ring-[#00E5A3] transition cursor-pointer disabled:opacity-50"
-                        >
-                            <option value="">Placed directly on farm (No zone)</option>
-                            {zones.map((z) => (
-                                <option key={z.id} value={z.id}>
-                                    {z.name} ({z.zoneType})
-                                </option>
-                            ))}
-                        </select>
+                        />
                     </div>
 
                     {/* Destination Block (Optional, only if zone is selected) */}
                     {targetZoneId !== "" && (
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                                 Block <span className="text-xs text-gray-400 font-normal">(Optional)</span>
                             </label>
-                            <select
-                                value={targetBlockId}
-                                onChange={(e) => setTargetBlockId(e.target.value)}
+                            <SearchableSelect
+                                value={targetBlockId === "" ? "" : String(targetBlockId)}
+                                onChange={(val) => setTargetBlockId(val)}
+                                options={availableBlocks.map((b) => ({ value: String(b.id), label: b.name }))}
+                                placeholder="Entire zone (No specific block)"
+                                searchPlaceholder="Search block..."
+                                selectedTitle="Selected Block"
+                                availableTitle="Available Blocks"
+                                allowClear
                                 disabled={submitting || availableBlocks.length === 0}
-                                className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B] dark:focus:ring-[#00E5A3] transition cursor-pointer disabled:opacity-50"
-                            >
-                                <option value="">Entire zone (No specific block)</option>
-                                {availableBlocks.map((b) => (
-                                    <option key={b.id} value={b.id}>
-                                        {b.name}
-                                    </option>
-                                ))}
-                            </select>
+                            />
                             {availableBlocks.length === 0 && (
-                                <p className="mt-1 text-xs text-gray-400 italic">
+                                <p className="mt-1.5 text-xs text-gray-400 italic">
                                     No blocks configured in this zone.
                                 </p>
                             )}
@@ -257,19 +258,19 @@ export default function MoveDeviceModal({
                     )}
 
                     {/* Actions */}
-                    <div className="flex gap-3 pt-2">
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-gray-100 dark:border-gray-800">
                         <button
                             type="button"
                             onClick={onClose}
                             disabled={submitting}
-                            className="flex-1 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-2.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer"
+                            className="w-full sm:w-auto rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-5 py-2.5 sm:py-2 text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={submitting || targetFarmId === ""}
-                            className="flex-1 rounded-xl bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-2.5 text-sm font-medium text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            className="w-full sm:w-auto rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-6 py-2.5 sm:py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                             {submitting ? "Moving…" : "Move Device"}
                         </button>

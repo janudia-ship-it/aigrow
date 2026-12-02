@@ -5,6 +5,7 @@ import { X, MapPin, AlertCircle, Loader2 } from "lucide-react";
 import type { Actuator } from "../types/device";
 import { useFarmZones } from "@/features/farms/hooks/use-farm-zones";
 import { updateActuatorAreas } from "../services/device-service";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface UpdateActuatorAreaModalProps {
     actuator: Actuator | null;
@@ -117,62 +118,58 @@ export default function UpdateActuatorAreaModal({
                         <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                             Target Zone
                         </label>
-                        <select
+                        <SearchableSelect
                             value={zoneId}
-                            onChange={(e) => {
-                                setZoneId(e.target.value);
+                            onChange={(val) => {
+                                setZoneId(val);
                                 setBlockId("");
                             }}
+                            options={zones.map((z) => ({ value: String(z.id), label: z.name }))}
+                            placeholder="No specific zone (Whole Farm)"
+                            searchPlaceholder="Search zone..."
+                            selectedTitle="Selected Zone"
+                            availableTitle="Available Zones"
+                            allowClear
                             disabled={submitting || loadingZones}
-                            className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
-                        >
-                            <option value="">No specific zone (Whole Farm)</option>
-                            {zones.map((z) => (
-                                <option key={z.id} value={String(z.id)}>
-                                    {z.name}
-                                </option>
-                            ))}
-                        </select>
+                        />
                     </div>
 
                     <div>
                         <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                             Target Block
                         </label>
-                        <select
+                        <SearchableSelect
                             value={blockId}
-                            onChange={(e) => setBlockId(e.target.value)}
-                            disabled={submitting || !zoneId || availableBlocks.length === 0}
-                            className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer disabled:opacity-50"
-                        >
-                            <option value="">
-                                {!zoneId
+                            onChange={setBlockId}
+                            options={availableBlocks.map((b) => ({ value: String(b.id), label: b.name }))}
+                            placeholder={
+                                !zoneId
                                     ? "Select a zone first"
                                     : availableBlocks.length === 0
                                     ? "No blocks in this zone"
-                                    : "Entire Zone (All Blocks)"}
-                            </option>
-                            {availableBlocks.map((b) => (
-                                <option key={b.id} value={String(b.id)}>
-                                    {b.name}
-                                </option>
-                            ))}
-                        </select>
+                                    : "Entire Zone (All Blocks)"
+                            }
+                            searchPlaceholder="Search block..."
+                            selectedTitle="Selected Block"
+                            availableTitle="Available Blocks"
+                            allowClear
+                            disabled={submitting || !zoneId || availableBlocks.length === 0}
+                        />
                     </div>
 
-                    <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-4 border-t border-gray-100 dark:border-gray-800">
                         <button
                             type="button"
                             onClick={onClose}
                             disabled={submitting}
-                            className="rounded-full px-4 py-2 text-xs font-semibold text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                            className="w-full sm:w-auto rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-5 py-2.5 sm:py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-5 py-2 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] disabled:opacity-50 transition cursor-pointer shadow-xs"
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-6 py-2.5 sm:py-2 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] disabled:opacity-50 transition cursor-pointer shadow-xs"
                         >
                             {submitting && <Loader2 size={13} className="animate-spin" />}
                             <span>{submitting ? "Saving..." : "Save Area"}</span>

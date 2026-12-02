@@ -103,11 +103,25 @@ export interface ResetPasswordResponse {
   data: string | null;
 }
 
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
+export interface RefreshTokenApiResponse {
+  errorCode: number;
+  errorMessage: string | null;
+  success: boolean;
+  message: string | null;
+  data: AuthResponse | null;
+}
+
 export enum AuthErrorCode {
   INVALID_CLIENT_TYPE = 1000,
   WRONG_CREDENTIALS = 2003,
   ACCOUNT_DEACTIVATED = 2005,
+  INVALID_REFRESH_TOKEN = 2006,
   EMAIL_NOT_VERIFIED = 2007,
   SESSION_EXPIRED_OTHER_DEVICE = 2008,
+  SESSION_REPLACED = 2008,
   RATE_LIMIT_EXCEEDED = 4003,
 }

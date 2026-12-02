@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, Loader2, AlertCircle, Plus, Cpu, ChevronDown } from "lucide-react";
 import { createDevice } from "../services/device-service";
 import { DEVICE_TYPES, type DeviceType } from "../types/device";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useFarmZones } from "@/features/farms/hooks/use-farm-zones";
 
 interface AddDeviceModalProps {
@@ -146,7 +147,7 @@ export default function AddDeviceModal({
                             placeholder="e.g. Greenhouse Climate Monitor"
                             required
                             disabled={loading}
-                            className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B]"
+                            className="w-full rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-4 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:border-[#004C4B] focus:ring-2 focus:ring-[#00E5A3]/35 dark:focus:border-[#00E5A3] dark:focus:ring-[#00E5A3]/25 focus:outline-none transition"
                         />
                     </div>
 
@@ -155,19 +156,17 @@ export default function AddDeviceModal({
                         <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                             Device Type <span className="text-red-500">*</span>
                         </label>
-                        <select
+                        <SearchableSelect
                             value={deviceType}
-                            onChange={(e) => setDeviceType(e.target.value as DeviceType)}
+                            onChange={(val) => setDeviceType(val as DeviceType)}
+                            options={DEVICE_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+                            placeholder="Select device type"
+                            searchPlaceholder="Search device type..."
+                            selectedTitle="Selected Device Type"
+                            availableTitle="Available Device Types"
                             disabled={loading}
-                            className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B]"
-                        >
-                            {DEVICE_TYPES.map((type) => (
-                                <option key={type.value} value={type.value}>
-                                    {type.label}
-                                </option>
-                            ))}
-                        </select>
-                        <p className="text-[11px] text-gray-400 mt-1">
+                        />
+                        <p className="text-[11px] text-gray-400 mt-1.5">
                             Device type cannot be changed once created.
                         </p>
                     </div>
@@ -185,9 +184,9 @@ export default function AddDeviceModal({
                             placeholder="AA:BB:CC:DD:EE:FF"
                             required
                             disabled={loading}
-                            className="w-full font-mono uppercase rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B]"
+                            className="w-full font-mono uppercase rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-4 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:border-[#004C4B] focus:ring-2 focus:ring-[#00E5A3]/35 dark:focus:border-[#00E5A3] dark:focus:ring-[#00E5A3]/25 focus:outline-none transition"
                         />
-                        <p className="text-[11px] text-gray-400 mt-1">
+                        <p className="text-[11px] text-gray-400 mt-1.5">
                             Six pairs of hex digits separated by colons or hyphens.
                         </p>
                     </div>
@@ -199,22 +198,20 @@ export default function AddDeviceModal({
                             <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                                 Zone (Optional)
                             </label>
-                            <select
+                            <SearchableSelect
                                 value={zoneId}
-                                onChange={(e) => {
-                                    setZoneId(e.target.value);
-                                    setBlockId(""); // reset block when zone changes
+                                onChange={(val) => {
+                                    setZoneId(val);
+                                    setBlockId("");
                                 }}
+                                options={zones.map((z) => ({ value: String(z.id), label: z.name }))}
+                                placeholder="None (Farm-level)"
+                                searchPlaceholder="Search zone..."
+                                selectedTitle="Selected Zone"
+                                availableTitle="Available Zones"
+                                allowClear
                                 disabled={loading}
-                                className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B]"
-                            >
-                                <option value="">None (Farm-level)</option>
-                                {zones.map((z) => (
-                                    <option key={z.id} value={z.id}>
-                                        {z.name}
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         </div>
 
                         {/* Block Placement */}
@@ -222,19 +219,17 @@ export default function AddDeviceModal({
                             <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                                 Block (Optional)
                             </label>
-                            <select
+                            <SearchableSelect
                                 value={blockId}
-                                onChange={(e) => setBlockId(e.target.value)}
+                                onChange={setBlockId}
+                                options={availableBlocks.map((b) => ({ value: String(b.id), label: b.name }))}
+                                placeholder="None (Zone-level)"
+                                searchPlaceholder="Search block..."
+                                selectedTitle="Selected Block"
+                                availableTitle="Available Blocks"
+                                allowClear
                                 disabled={loading || !zoneId || availableBlocks.length === 0}
-                                className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B] disabled:opacity-50"
-                            >
-                                <option value="">None (Zone-level)</option>
-                                {availableBlocks.map((b) => (
-                                    <option key={b.id} value={b.id}>
-                                        {b.name}
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         </div>
                     </div>
 
@@ -267,7 +262,7 @@ export default function AddDeviceModal({
                                         value={mqttIntervalSeconds}
                                         onChange={(e) => setMqttIntervalSeconds(Number(e.target.value))}
                                         disabled={loading}
-                                        className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1A] px-3.5 py-1.5 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004C4B]"
+                                        className="w-full rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-4 py-2 text-sm text-gray-800 dark:text-gray-100 focus:border-[#004C4B] focus:ring-2 focus:ring-[#00E5A3]/35 dark:focus:border-[#00E5A3] dark:focus:ring-[#00E5A3]/25 focus:outline-none transition"
                                     />
                                     <p className="text-[11px] text-gray-400 mt-1">
                                         Default: 5s. Range: 1 to 300s. Device is considered offline after 12 missing intervals.
@@ -296,12 +291,12 @@ export default function AddDeviceModal({
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100 dark:border-gray-800 shrink-0">
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-gray-100 dark:border-gray-800 shrink-0">
                         <button
                             type="button"
                             onClick={handleClose}
                             disabled={loading}
-                            className="rounded-full border border-gray-300 dark:border-gray-700 px-4 py-1.5 text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer"
+                            className="w-full sm:w-auto rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-5 py-2.5 sm:py-2 text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -309,7 +304,7 @@ export default function AddDeviceModal({
                         <button
                             type="submit"
                             disabled={loading}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] hover:bg-[#003B3A] text-white px-5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50"
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] hover:bg-[#003B3A] dark:hover:bg-[#00CFA3] text-white dark:text-[#001A1A] px-6 py-2.5 sm:py-2 text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50"
                         >
                             {loading ? (
                                 <>

@@ -196,9 +196,13 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
 
     // Desktop Static Sidebar
     return (
-        <aside className="w-[196px] shrink-0 min-h-full flex flex-col justify-between rounded-xl px-4 py-6 bg-white dark:bg-[#0d0d0d] border border-gray-200 dark:border-gray-800">
-            {navContent}
-            {logoutSection}
+        <aside className="w-[196px] shrink-0 h-full flex flex-col justify-between rounded-xl px-4 py-6 bg-white dark:bg-[#0d0d0d] border border-gray-200 dark:border-gray-800">
+            <div className="flex-1 min-h-0 overflow-y-auto">
+                {navContent}
+            </div>
+            <div className="shrink-0 pt-2">
+                {logoutSection}
+            </div>
         </aside>
     );
 }

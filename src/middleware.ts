@@ -5,6 +5,8 @@ import {
   REFRESH_TOKEN_COOKIE,
   USER_PROFILE_COOKIE,
 } from "@/lib/auth/session";
+import { BACKEND_URL } from "@/lib/api/api-config";
+import type { RefreshTokenApiResponse } from "@/features/auth/types/auth.types";
 
 const PROTECTED_ROUTES = [
   "/dashboard",
@@ -12,6 +14,8 @@ const PROTECTED_ROUTES = [
   "/settings",
   "/farm",
   "/devices",
+  "/sensors",
+  "/actuators",
 ];
 const AUTH_ROUTES = [
   "/login",
@@ -21,9 +25,10 @@ const AUTH_ROUTES = [
   "/verify-email",
 ];
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+  const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
   const isSessionExpired =
     request.nextUrl.searchParams.get("sessionExpired") === "true";
 
@@ -41,15 +46,86 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  // If attempting to access a protected route without a valid token, redirect to login
+  // If attempting to access a protected route without a valid token:
   if (isProtectedRoute && !token) {
+    // If a refresh token is present, attempt silent refresh
+    if (refreshToken) {
+      try {
+        const refreshRes = await fetch(`${BACKEND_URL}/api/v1/auth/refresh`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ refreshToken }),
+          cache: "no-store",
+        });
+
+        const result: RefreshTokenApiResponse = await refreshRes.json().catch(() => ({
+          errorCode: 500,
+          errorMessage: "Failed to parse auth response",
+          success: false,
+          message: null,
+          data: null,
+        }));
+
+        if (refreshRes.ok && result.success && result.data) {
+          const authData = result.data;
+          const isProd = process.env.NODE_ENV === "production";
+
+          const accessMaxAge = authData.accessTokenExpiresAt
+            ? Math.max(60, Math.floor((new Date(authData.accessTokenExpiresAt).getTime() - Date.now()) / 1000))
+            : 60 * 15;
+
+          const refreshMaxAge = authData.refreshTokenExpiresAt
+            ? Math.max(3600, Math.floor((new Date(authData.refreshTokenExpiresAt).getTime() - Date.now()) / 1000))
+            : 60 * 60 * 24 * 7;
+
+          const response = NextResponse.next();
+          response.cookies.set(ACCESS_TOKEN_COOKIE, authData.accessToken, {
+            httpOnly: true,
+            secure: isProd,
+            sameSite: "lax",
+            path: "/",
+            maxAge: accessMaxAge,
+          });
+          response.cookies.set(REFRESH_TOKEN_COOKIE, authData.refreshToken, {
+            httpOnly: true,
+            secure: isProd,
+            sameSite: "lax",
+            path: "/",
+            maxAge: refreshMaxAge,
+          });
+          response.cookies.set(USER_PROFILE_COOKIE, JSON.stringify(authData.user), {
+            httpOnly: false,
+            secure: isProd,
+            sameSite: "lax",
+            path: "/",
+            maxAge: refreshMaxAge,
+          });
+
+          return response;
+        }
+      } catch (err) {
+        console.error("Middleware refresh token failed:", err);
+      }
+    }
+
+    // Refresh failed or no refreshToken -> redirect to login
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("from", pathname);
-    return NextResponse.redirect(loginUrl);
+    if (refreshToken) {
+      loginUrl.searchParams.set("sessionExpired", "true");
+    }
+    const response = NextResponse.redirect(loginUrl);
+    response.cookies.delete(ACCESS_TOKEN_COOKIE);
+    response.cookies.delete(REFRESH_TOKEN_COOKIE);
+    response.cookies.delete(USER_PROFILE_COOKIE);
+    return response;
   }
 
   // If already authenticated and visiting an auth route, redirect to dashboard
-  if (isAuthRoute && token) {
+  if (isAuthRoute && (token || refreshToken)) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

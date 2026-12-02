@@ -416,3 +416,56 @@ export const resetPassword = async (
 
   throw lastError || new Error("Unable to reset password. Please try again.");
 };
+
+export async function refreshAuthToken(refreshToken: string): Promise<AuthResponse> {
+  const url = `${BACKEND_URL}/api/v1/auth/refresh`;
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ refreshToken }),
+      cache: "no-store",
+    });
+
+    if (response.status === 429) {
+      throw new ApiError(
+        "Too many requests. Please wait a minute before trying again.",
+        4003,
+        429
+      );
+    }
+
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new ApiError(
+        "Invalid response received from auth server.",
+        500,
+        response.status
+      );
+    }
+
+    if (!result.success || result.errorCode !== 0 || !result.data) {
+      const message =
+        result.errorMessage ||
+        result.message ||
+        "Session expired. Please log in again.";
+      throw new ApiError(message, result.errorCode || response.status, response.status);
+    }
+
+    return result.data;
+  } catch (error: unknown) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    const message =
+      error instanceof Error ? error.message : "Failed to connect to authentication server";
+    throw new ApiError(message, 0, 500);
+  }
+}
+

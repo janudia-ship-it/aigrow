@@ -14,11 +14,13 @@ import {
     ChevronRight,
     AlertCircle,
     Loader2,
+    Plus,
 } from "lucide-react";
 import { useAllDevices } from "../hooks/use-all-devices";
 import { DEVICE_TYPES } from "../types/device";
 import { getAllFarmsClient } from "@/features/farms/services/farm-service";
 import type { Farm } from "@/features/farms/types/farm.types";
+import AddDeviceModal from "./add-device-modal";
 
 const statusConfig: Record<
     string,
@@ -82,6 +84,7 @@ export default function AllDevicesView() {
     } = useAllDevices(20);
 
     const [farms, setFarms] = useState<Farm[]>([]);
+    const [isAddDeviceOpen, setIsAddDeviceOpen] = useState(false);
 
     useEffect(() => {
         getAllFarmsClient({ page: 1, pageSize: 100 })
@@ -168,7 +171,28 @@ export default function AllDevicesView() {
                     <RotateCcw size={15} className="text-gray-400" />
                     <span>Reset</span>
                 </button>
+
+                {/* Add Device Button */}
+                {farms.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setIsAddDeviceOpen(true)}
+                        className="ml-auto inline-flex items-center gap-2 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                    >
+                        <Plus size={16} />
+                        <span>Add Device</span>
+                    </button>
+                )}
             </div>
+
+            {farms.length > 0 && (
+                <AddDeviceModal
+                    farmId={farmId || farms[0].id}
+                    isOpen={isAddDeviceOpen}
+                    onClose={() => setIsAddDeviceOpen(false)}
+                    onDeviceCreated={() => resetFilters()}
+                />
+            )}
 
             {/* Error State */}
             {error && (
@@ -223,11 +247,11 @@ export default function AllDevicesView() {
                                 key={device.id}
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => router.push(`/devices/${device.id}`)}
+                                onClick={() => router.push(`/all-devices/${device.id}`)}
                                 onKeyDown={(e) => {
                                     if (e.key === "Enter" || e.key === " ") {
                                         e.preventDefault();
-                                        router.push(`/devices/${device.id}`);
+                                        router.push(`/all-devices/${device.id}`);
                                     }
                                 }}
                                 className="grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 rounded-2xl md:rounded-full bg-white dark:bg-[#121214] border border-gray-100 dark:border-gray-800 px-5 md:px-6 py-3.5 shadow-2xs hover:border-[#004C4B]/50 dark:hover:border-[#00E5A3]/50 hover:shadow-sm transition text-sm cursor-pointer"

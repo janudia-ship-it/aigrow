@@ -17,7 +17,7 @@ export default async function DashboardLayout({
   const currentUser = user;
 
   return (
-    <div className="relative min-h-screen bg-cover bg-center bg-no-repeat bg-fixed dark:bg-[var(--background)]">
+    <div className="relative h-screen h-[100dvh] overflow-hidden bg-cover bg-center bg-no-repeat bg-fixed dark:bg-[var(--background)]">
       <SessionGuard />
       {/* Background Image - scaled down and translucent on mobile */}
       <img

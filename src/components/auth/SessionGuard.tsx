@@ -21,28 +21,74 @@ export function SessionGuard() {
   };
 
   useEffect(() => {
-    // 1. Intercept client fetch to catch 401 / SESSION_EXPIRED_OTHER_DEVICE from any API call
     const originalFetch = window.fetch;
+    let refreshPromise: Promise<boolean> | null = null;
 
-    window.fetch = async (...args) => {
-      const response = await originalFetch(...args);
+    // Single shared promise to avoid duplicate concurrent refresh requests
+    const requestTokenRefresh = async (): Promise<boolean> => {
+      if (refreshPromise) return refreshPromise;
 
-      if (response.status === 401) {
+      refreshPromise = (async () => {
         try {
-          const clone = response.clone();
-          const data = await clone.json();
-          if (
-            data.sessionExpired ||
-            data.errorCode === AuthErrorCode.SESSION_EXPIRED_OTHER_DEVICE ||
-            data.errorCode === 2008 ||
-            (typeof data.errorMessage === "string" &&
-              data.errorMessage.toLowerCase().includes("session"))
-          ) {
+          const res = await originalFetch("/api/auth/refresh", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+          });
+
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data.success) {
+              return true;
+            }
+          }
+
+          const errData = await res.json().catch(() => ({}));
+          const isExpired =
+            res.status === 401 ||
+            errData.sessionExpired ||
+            errData.errorCode === 2006 ||
+            errData.errorCode === 2008 ||
+            errData.errorCode === 2005;
+
+          if (isExpired) {
             handleSessionExpired();
           }
+          return false;
         } catch {
-          // If clone parsing fails on a 401, check session validity
-          handleSessionExpired();
+          return false;
+        } finally {
+          refreshPromise = null;
+        }
+      })();
+
+      return refreshPromise;
+    };
+
+    // 1. Intercept client fetch to catch 401, auto-refresh token, and retry request
+    window.fetch = async (...args) => {
+      const [resource] = args;
+      const url =
+        typeof resource === "string"
+          ? resource
+          : resource instanceof Request
+          ? resource.url
+          : "";
+
+      const isAuthUrl =
+        url.includes("/api/auth/login") ||
+        url.includes("/api/auth/refresh") ||
+        url.includes("/api/auth/logout") ||
+        url.includes("/login");
+
+      const response = await originalFetch(...args);
+
+      if (response.status === 401 && !isAuthUrl && !isTerminating.current) {
+        // Attempt silent token refresh
+        const refreshed = await requestTokenRefresh();
+        if (refreshed) {
+          // Retry the original request with the fresh token cookies
+          return originalFetch(...args);
         }
       }
 
@@ -63,7 +109,8 @@ export function SessionGuard() {
           if (
             data.sessionExpired ||
             data.errorCode === AuthErrorCode.SESSION_EXPIRED_OTHER_DEVICE ||
-            data.errorCode === 2008
+            data.errorCode === 2008 ||
+            data.errorCode === 2006
           ) {
             handleSessionExpired();
           }
@@ -73,10 +120,10 @@ export function SessionGuard() {
       }
     };
 
-    // Check periodically every 30 seconds
-    const intervalId = setInterval(verifySession, 30000);
+    // Check periodically every 60 seconds
+    const intervalId = setInterval(verifySession, 60000);
 
-    // Check immediately when user switches tabs or window gains focus
+    // Check when user switches tabs or window gains focus
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         verifySession();
@@ -99,3 +146,4 @@ export function SessionGuard() {
 
   return null;
 }
+
