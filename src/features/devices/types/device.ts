@@ -96,12 +96,66 @@ export interface PagedDevicesApiResponse {
     data: PagedDevices | null;
 }
 
+export interface ServedArea {
+    zoneId: number | null;
+    zoneName: string | null;
+    blockId: number | null;
+    blockName: string | null;
+}
+
 export interface Sensor {
     id: number;
     name: string;
     sensorType: string;
     unit: string | null;
     value: number | null;
+    busAddress?: number;
+    channelIndex?: number;
+    areas?: ServedArea[];
+    calibrationSlots?: (number | null)[] | null;
+    calibration?: { slots?: (number | null)[] | null } | (number | null)[] | null;
+    isCalibrated?: boolean;
+}
+
+export interface AdminSensor extends Sensor {
+    busAddress: number;
+    channelIndex: number;
+    areas: ServedArea[];
+    calibration: (number | null)[] | null;
+}
+
+export interface AdminActuator {
+    id: number;
+    name: string;
+    actuatorType: string;
+    channelIndex: number;
+    isRemoteEnabled: boolean;
+    controlMode: string;
+    override: { state: boolean; expiresAt: string | null } | null;
+    value: number | null;
+    areas: ServedArea[];
+}
+
+export interface AdminDeviceDetails {
+    id: number;
+    name: string;
+    deviceType: string;
+    macAddress: string;
+    assignment: DeviceAssignment;
+    isShared: boolean;
+    mqttIntervalSeconds: number;
+    lastSeenAt: string | null;
+    status: "Online" | "Offline" | "NeverConnected" | string;
+    sensors: AdminSensor[];
+    actuators: AdminActuator[];
+}
+
+export interface AdminDeviceDetailsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: AdminDeviceDetails | null;
 }
 
 export interface SensorType {
@@ -458,6 +512,447 @@ export interface ActuatorStateHistoryApiResponse {
     success: boolean;
     message: string | null;
     data: ActuatorStateHistory | null;
+}
+
+export interface UpdateSensorCalibrationPayload {
+    slots: (number | null)[];
+}
+
+export interface UpdateSensorCalibrationApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: null;
+}
+
+export interface FertilizerTankSummary {
+    id: number;
+    name: string;
+    fertilizerTypeId: number;
+    fertilizerTypeName: string;
+    fertilizerCategory: "Ec" | "Acid" | "Base" | string;
+    capacityLitres: number;
+}
+
+export interface FertilizerTanksApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertilizerTankSummary[] | null;
+}
+
+export interface FertigationPart {
+    id: number;
+    name: string;
+    deviceId: number;
+    deviceName: string;
+}
+
+export interface FertilizerTank extends FertilizerTankSummary {
+    drainLevelLitres: number | null;
+    levelSensor: FertigationPart | null;
+    outFlowSensor: FertigationPart | null;
+    outputActuator: FertigationPart | null;
+    circulationActuator: FertigationPart | null;
+}
+
+export interface AdminFertilizerTanksApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertilizerTank[] | null;
+}
+
+export interface FertilizerType {
+    id: number;
+    displayName: string;
+    category: "Ec" | "Acid" | "Base" | string;
+}
+
+export interface FertilizerTypesApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertilizerType[] | null;
+}
+
+export interface AddFertilizerTankPayload {
+    name: string;
+    fertilizerTypeId: number;
+    capacityLitres: number;
+    drainLevelLitres: number | null;
+    levelSensorId: number | null;
+    outFlowSensorId: number | null;
+    outputActuatorId: number | null;
+    circulationActuatorId: number | null;
+}
+
+export interface AddFertilizerTankResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: { id: number } | null;
+}
+
+export type UpdateFertilizerTankPayload = AddFertilizerTankPayload;
+
+export interface FertilizerTankActionApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: null;
+}
+
+export interface FertigationLevelSensor {
+    id: number;
+    value: number | null;
+}
+
+export interface FertigatorProcessTankSummary {
+    id: number;
+    type: "Freshwater" | "Mixing" | string;
+    capacityLitres: number | null;
+    levelSensor: FertigationLevelSensor | null;
+}
+
+export interface ProcessTanksApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigatorProcessTankSummary[] | null;
+}
+
+export interface FertigationSensorPart {
+    id: number;
+    name: string;
+    deviceId: number;
+    deviceName: string;
+    value: number | null;
+}
+
+export interface FertigationActuatorPart {
+    id: number;
+    name: string;
+    deviceId: number;
+    deviceName: string;
+    value: number | null;
+}
+
+export interface FertigatorProcessTank {
+    id: number;
+    type: "Freshwater" | "Mixing" | string;
+    capacityLitres: number | null;
+    drainLevelLitres: number | null;
+    levelSensor: FertigationSensorPart | null;
+    inFlowSensor: FertigationSensorPart | null;
+    outFlowSensor: FertigationSensorPart | null;
+    inputActuator: FertigationActuatorPart | null;
+    outputActuator: FertigationActuatorPart | null;
+    circulationActuator: FertigationActuatorPart | null;
+}
+
+export interface AdminProcessTanksApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigatorProcessTank[] | null;
+}
+
+export interface AddProcessTankPayload {
+    type: "Freshwater" | "Mixing" | string;
+    capacityLitres: number | null;
+    drainLevelLitres: number | null;
+    levelSensorId: number | null;
+    inFlowSensorId: number | null;
+    outFlowSensorId: number | null;
+    inputActuatorId: number | null;
+    outputActuatorId: number | null;
+    circulationActuatorId: number | null;
+}
+
+export interface AddProcessTankResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: { id: number } | null;
+}
+
+export interface ScheduleRecipe {
+    id: number;
+    name: string;
+}
+
+export interface NextSchedule {
+    id: number;
+    name: string;
+    runAt: string;
+    recipe: ScheduleRecipe;
+}
+
+export interface FertigationCycleRef {
+    id: number;
+    name: string;
+}
+
+export interface FertigationRun {
+    recipe: FertigationCycleRef | null;
+    schedule: FertigationCycleRef | null;
+    trigger: string;
+    mode: string;
+    state: string;
+    startedAt: string;
+}
+
+export interface FertigatorFeedSummary {
+    id: number;
+    feedType: "Nft" | "Feed" | "Outlet" | string;
+    capacityLitres: number | null;
+    setLevelLitres: number | null;
+    levelSensor: FertigationLevelSensor | null;
+    area: ServedArea | null;
+    nextSchedule: NextSchedule | null;
+    run: FertigationRun | null;
+}
+
+export interface FeedsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigatorFeedSummary[] | null;
+}
+
+export interface FertigatorFeed {
+    id: number;
+    feedType: "Nft" | "Feed" | "Outlet" | string;
+    capacityLitres: number | null;
+    drainLevelLitres: number | null;
+    setLevelLitres: number | null;
+    levelSensor: FertigationSensorPart | null;
+    inFlowSensor: FertigationSensorPart | null;
+    outFlowSensor: FertigationSensorPart | null;
+    inputActuator: FertigationActuatorPart | null;
+    outputActuator: FertigationActuatorPart | null;
+    circulationActuator: FertigationActuatorPart | null;
+    area: ServedArea | null;
+    nextSchedule: NextSchedule | null;
+    run: FertigationRun | null;
+}
+
+export interface AdminFeedsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigatorFeed[] | null;
+}
+
+export interface FeedIrrigationActuator {
+    id: number;
+    name: string;
+    deviceId: number;
+    deviceName: string;
+    actuatorType: string;
+    channelIndex: number;
+    isRemoteEnabled: boolean;
+    controlMode: string;
+    override: { state: boolean; expiresAt: string | null } | null;
+    value: number | null;
+    areas: ServedArea[];
+}
+
+export interface FeedIrrigation {
+    id: number;
+    feedId: number;
+    actuator: FeedIrrigationActuator;
+}
+
+export interface FeedIrrigationsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FeedIrrigation[] | null;
+}
+
+export interface UpdateFeedIrrigationPayload {
+    actuatorId: number;
+}
+
+export interface FeedIrrigationActionApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: null;
+}
+
+export type AddFeedIrrigationPayload = UpdateFeedIrrigationPayload;
+
+export interface AddFeedIrrigationResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: { id: number } | null;
+}
+
+export interface AreaInput {
+    zoneId: number | null;
+    blockId: number | null;
+}
+
+export interface AddFeedPayload {
+    feedType: "Nft" | "Feed" | "Outlet" | string;
+    capacityLitres: number;
+    drainLevelLitres: number | null;
+    area: AreaInput;
+    levelSensorId: number | null;
+    inFlowSensorId: number | null;
+    outFlowSensorId: number | null;
+    inputActuatorId: number | null;
+    outputActuatorId: number | null;
+    circulationActuatorId: number | null;
+}
+
+export interface AddFeedResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: { id: number } | null;
+}
+
+export type UpdateFeedPayload = Omit<AddFeedPayload, "feedType">;
+
+export interface FeedActionApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: null;
+}
+
+export type RecipeStepMode = "Ec" | "Rate" | "Ratio" | "Time" | "Ph";
+
+export interface RecipeTank {
+    id: number;
+    name: string;
+}
+
+export interface RecipeStep {
+    number: number;
+    mode: RecipeStepMode | string;
+    tank: RecipeTank | null;
+    value: number | null;
+    low: number | null;
+    high: number | null;
+}
+
+export interface FertigationRecipe {
+    id: number;
+    name: string;
+    finalEc: number | null;
+    steps: RecipeStep[];
+}
+
+export interface RecipesApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigationRecipe[] | null;
+}
+
+export interface RecipeStepInput {
+    mode: RecipeStepMode | string;
+    fertilizerTankId: number | null;
+    value: number | null;
+    low: number | null;
+    high: number | null;
+}
+
+export interface RecipePayload {
+    name: string;
+    finalEc: number | null;
+    steps: RecipeStepInput[];
+}
+
+export interface AddRecipeResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: { id: number } | null;
+}
+
+export interface RecipeActionApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: null;
+}
+
+export interface FertigationScheduleRecipe {
+    id: number;
+    name: string;
+}
+
+export interface FertigationSchedule {
+    id: number;
+    name: string;
+    recipe: FertigationScheduleRecipe;
+    cronExpression: string;
+    fillLevelLitres: number;
+    startWithDrain: boolean;
+    isEnabled: boolean;
+}
+
+export interface FertigationSchedulesApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigationSchedule[] | null;
+}
+
+export interface FertigationSchedulePayload {
+    name: string;
+    recipeId: number;
+    cronExpression: string;
+    fillLevelLitres: number;
+    startWithDrain: boolean;
+    isEnabled: boolean;
+}
+
+export interface AddFertigationScheduleResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: { id: number } | null;
+}
+
+export interface FertigationScheduleActionApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: null;
+}
+
+export interface UpdateFeedSetLevelPayload {
+    setLevelLitres: number | null;
 }
 
 

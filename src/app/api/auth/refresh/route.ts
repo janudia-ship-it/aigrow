@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BACKEND_URL } from "@/lib/api/api-config";
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   USER_PROFILE_COOKIE,
 } from "@/lib/auth/session";
-import type { RefreshTokenApiResponse } from "@/features/auth/types/auth.types";
+import { refreshWithBackendSingleFlight } from "@/lib/auth/refresh-lock";
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,29 +26,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Call backend refresh API
-    const response = await fetch(`${BACKEND_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ refreshToken }),
-      cache: "no-store",
-    });
-
-    const result: RefreshTokenApiResponse = await response.json().catch(() => ({
-      errorCode: 500,
-      errorMessage: "Invalid response from auth server",
-      success: false,
-      message: null,
-      data: null,
-    }));
+    // 2. Call backend refresh API via single-flight lock
+    const { ok, status, result } = await refreshWithBackendSingleFlight(refreshToken);
 
     // 3. Handle backend errors
-    if (!response.ok || !result.success || !result.data) {
+    if (!ok || !result.data) {
       const isExpired =
-        response.status === 401 ||
         result.errorCode === 2006 ||
         result.errorCode === 2008 ||
         result.errorCode === 2005;
@@ -58,13 +40,13 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           sessionExpired: isExpired,
-          errorCode: result.errorCode || response.status,
+          errorCode: result.errorCode || status,
           errorMessage:
             result.errorMessage ||
             result.message ||
             "Session expired. Please log in again.",
         },
-        { status: response.status >= 400 ? response.status : 401 }
+        { status: status >= 400 ? status : 401 }
       );
 
       // If invalid/expired/revoked token or session replaced, clear cookies

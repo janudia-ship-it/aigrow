@@ -16,13 +16,14 @@ export function SessionGuard() {
       // Continue even if logout API fails
     }
 
-    // Force full page redirect to login with query param so login page shows notification
     window.location.href = "/login?sessionExpired=true";
   };
 
   useEffect(() => {
     const originalFetch = window.fetch;
     let refreshPromise: Promise<boolean> | null = null;
+    let verifyPromise: Promise<void> | null = null;
+    let lastVerifiedAt = 0;
 
     // Single shared promise to avoid duplicate concurrent refresh requests
     const requestTokenRefresh = async (): Promise<boolean> => {
@@ -36,22 +37,21 @@ export function SessionGuard() {
             cache: "no-store",
           });
 
-          if (res.ok) {
-            const data = await res.json().catch(() => ({}));
-            if (data.success) {
-              return true;
-            }
+          const data = await res.json().catch(() => ({}));
+
+          if (res.ok && data.success) {
+            lastVerifiedAt = Date.now();
+            return true;
           }
 
-          const errData = await res.json().catch(() => ({}));
-          const isExpired =
-            res.status === 401 ||
-            errData.sessionExpired ||
-            errData.errorCode === 2006 ||
-            errData.errorCode === 2008 ||
-            errData.errorCode === 2005;
+          const isTerminalError =
+            data.errorCode === AuthErrorCode.INVALID_REFRESH_TOKEN ||
+            data.errorCode === AuthErrorCode.SESSION_REPLACED ||
+            data.errorCode === 2006 ||
+            data.errorCode === 2008 ||
+            data.errorCode === 2005;
 
-          if (isExpired) {
+          if (isTerminalError) {
             handleSessionExpired();
           }
           return false;
@@ -79,15 +79,14 @@ export function SessionGuard() {
         url.includes("/api/auth/login") ||
         url.includes("/api/auth/refresh") ||
         url.includes("/api/auth/logout") ||
+        url.includes("/api/auth/session") ||
         url.includes("/login");
 
       const response = await originalFetch(...args);
 
       if (response.status === 401 && !isAuthUrl && !isTerminating.current) {
-        // Attempt silent token refresh
         const refreshed = await requestTokenRefresh();
         if (refreshed) {
-          // Retry the original request with the fresh token cookies
           return originalFetch(...args);
         }
       }
@@ -95,55 +94,66 @@ export function SessionGuard() {
       return response;
     };
 
-    // 2. Periodic heartbeat & visibility/focus listener
+    // 2. Deduplicated & throttled heartbeat check
     const verifySession = async () => {
       if (isTerminating.current) return;
-      try {
-        const res = await originalFetch("/api/auth/session", {
-          method: "GET",
-          cache: "no-store",
-        });
-
-        if (res.status === 401) {
-          const data = await res.json().catch(() => ({}));
-          if (
-            data.sessionExpired ||
-            data.errorCode === AuthErrorCode.SESSION_EXPIRED_OTHER_DEVICE ||
-            data.errorCode === 2008 ||
-            data.errorCode === 2006
-          ) {
-            handleSessionExpired();
-          }
-        }
-      } catch {
-        // Network blip, ignore
+      // Wait for any in-progress refresh first so we don't race with it
+      if (refreshPromise) {
+        await refreshPromise;
+        return;
       }
+      // Prevent back-to-back firing from focus + visibilitychange within 10s
+      if (Date.now() - lastVerifiedAt < 10000) return;
+      if (verifyPromise) return verifyPromise;
+
+      verifyPromise = (async () => {
+        try {
+          lastVerifiedAt = Date.now();
+          const res = await originalFetch("/api/auth/session", {
+            method: "GET",
+            cache: "no-store",
+          });
+
+          if (res.status === 401) {
+            const data = await res.json().catch(() => ({}));
+            if (
+              data.sessionExpired &&
+              (data.errorCode === AuthErrorCode.SESSION_EXPIRED_OTHER_DEVICE ||
+                data.errorCode === 2008 ||
+                data.errorCode === 2006 ||
+                data.errorCode === 2005)
+            ) {
+              handleSessionExpired();
+            }
+          }
+        } catch {
+          // Network blip, ignore
+        } finally {
+          verifyPromise = null;
+        }
+      })();
+
+      return verifyPromise;
     };
 
-    // Check periodically every 60 seconds
     const intervalId = setInterval(verifySession, 60000);
 
-    // Check when user switches tabs or window gains focus
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         verifySession();
       }
     };
-    const onFocus = () => {
-      verifySession();
-    };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("focus", onFocus);
+    window.addEventListener("focus", verifySession);
 
     return () => {
       window.fetch = originalFetch;
       clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("focus", verifySession);
     };
   }, []);
 
   return null;
 }
-

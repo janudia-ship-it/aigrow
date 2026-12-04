@@ -19,6 +19,7 @@ interface SensorCardProps {
     canManage: boolean;
     isAdmin?: boolean;
     deviceId?: number;
+    calibrationOn?: boolean;
     onRename: (sensor: Sensor) => void;
     onUpdateSensor?: (sensor: Sensor) => void;
     onUpdateArea?: (sensor: Sensor) => void;
@@ -32,6 +33,7 @@ export default function SensorCard({
     canManage,
     isAdmin = false,
     deviceId,
+    calibrationOn,
     onRename,
     onUpdateSensor,
     onUpdateArea,
@@ -45,6 +47,19 @@ export default function SensorCard({
 
     const displayName = sensorTypeInfo?.displayName || sensor.sensorType;
     const displayUnit = sensor.unit || sensorTypeInfo?.unit || "";
+
+    const rawSlots =
+        sensor.calibrationSlots ??
+        (Array.isArray(sensor.calibration)
+            ? sensor.calibration
+            : sensor.calibration?.slots) ??
+        null;
+    const hasCalibration =
+        calibrationOn !== undefined
+            ? calibrationOn
+            : Array.isArray(rawSlots)
+                ? rawSlots.some((v) => v !== null && v !== undefined)
+                : Boolean(sensor.isCalibrated);
 
     // Close menu on click outside or Escape
     useEffect(() => {
@@ -188,18 +203,31 @@ export default function SensorCard({
                     </div>
                 </div>
 
-                {/* Sensor Type */}
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Sensor Type:{" "}
-                    <span className="font-medium text-gray-700 dark:text-gray-300">
-                        {displayName}
-                    </span>
-                    {displayUnit && (
-                        <span className="ml-1 text-gray-400 font-normal">
-                            ({displayUnit})
+                {/* Sensor Type & Calibration Status */}
+                <div className="mt-1 flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Sensor Type:{" "}
+                        <span className="font-medium text-gray-700 dark:text-gray-300">
+                            {displayName}
+                        </span>
+                        {displayUnit && (
+                            <span className="ml-1 text-gray-400 font-normal">
+                                ({displayUnit})
+                            </span>
+                        )}
+                    </p>
+                    {isAdmin && (
+                        <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${hasCalibration
+                                    ? "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]"
+                                    : "bg-gray-200/80 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                                }`}
+                        >
+                            <Sliders size={10} />
+                            <span>Calibration: {hasCalibration ? "On" : "Off"}</span>
                         </span>
                     )}
-                </p>
+                </div>
             </div>
 
             {/* Current Reading */}

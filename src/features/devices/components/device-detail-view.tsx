@@ -26,8 +26,19 @@ import {
     Info,
     MoreVertical,
     Plus,
+    Droplets,
+    FlaskConical,
+    Gauge,
 } from "lucide-react";
 import { useDeviceById } from "@/features/devices/hooks/use-device-by-id";
+import { useFertilizerTanks } from "@/features/devices/hooks/use-fertilizer-tanks";
+import { useProcessTanks } from "@/features/devices/hooks/use-process-tanks";
+import { useFeeds } from "@/features/devices/hooks/use-feeds";
+import { useFeedIrrigations } from "@/features/devices/hooks/use-feed-irrigations";
+import { useRecipes } from "@/features/devices/hooks/use-recipes";
+import { useFertigationSchedules } from "@/features/devices/hooks/use-fertigation-schedules";
+import { updateFertigationSchedule } from "@/features/devices/services/device-service";
+import { formatFertigationCronHuman } from "@/features/devices/utils/fertigation-cron";
 import { useSensorTypes } from "@/features/devices/hooks/use-sensor-types";
 import { useActuatorTypes } from "@/features/devices/hooks/use-actuator-types";
 import EditDeviceModal from "./edit-device-modal";
@@ -37,6 +48,21 @@ import RenameDeviceModal from "./rename-device-modal";
 import RenameSensorModal from "./rename-sensor-modal";
 import AddSensorModal from "./add-sensor-modal";
 import AddActuatorModal from "./add-actuator-modal";
+import AddFertilizerTankModal from "./add-fertilizer-tank-modal";
+import UpdateFertilizerTankModal from "./update-fertilizer-tank-modal";
+import DeleteFertilizerTankModal from "./delete-fertilizer-tank-modal";
+import AddProcessTankModal from "./add-process-tank-modal";
+import UpdateFeedIrrigationModal from "./update-feed-irrigation-modal";
+import AddFeedIrrigationModal from "./add-feed-irrigation-modal";
+import DeleteFeedIrrigationModal from "./delete-feed-irrigation-modal";
+import AddFeedModal from "./add-feed-modal";
+import UpdateFeedModal from "./update-feed-modal";
+import DeleteFeedModal from "./delete-feed-modal";
+import UpdateFeedSetLevelModal from "./update-feed-set-level-modal";
+import RecipeFormModal from "./recipe-form-modal";
+import DeleteRecipeModal from "./delete-recipe-modal";
+import FertigationScheduleFormModal from "./fertigation-schedule-form-modal";
+import DeleteFertigationScheduleModal from "./delete-fertigation-schedule-modal";
 import DeleteSensorModal from "./delete-sensor-modal";
 import UpdateSensorAreaModal from "./update-sensor-area-modal";
 import UpdateSensorCalibrationModal from "./update-sensor-calibration-modal";
@@ -51,7 +77,14 @@ import SetActuatorOverrideModal from "./set-actuator-override-modal";
 import { canUpdateDevice, canRenameSensor, canRenameActuator } from "@/features/farms/utils/permissions";
 import { useFarmMembers } from "@/features/farms/hooks/use-farm-members";
 import type { UserProfile } from "@/features/auth/types/auth.types";
-import type { Sensor, Actuator } from "../types/device";
+import type { Sensor, Actuator, FertilizerTank, ServedArea, FeedIrrigation, FertigatorFeed, FertigatorFeedSummary, FertigationRecipe, FertigationSchedule } from "../types/device";
+
+function formatFeedAreaTitle(area: ServedArea | null): string {
+    if (!area) return "Area not set";
+    if (!area.zoneName && !area.blockName) return "Whole Farm";
+    if (area.zoneName && area.blockName) return `${area.zoneName} › ${area.blockName}`;
+    return area.zoneName || area.blockName || "Whole Farm";
+}
 
 const statusConfig: Record<
     string,
@@ -91,10 +124,42 @@ export default function DeviceDetailView({
     const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
     const [isAddSensorOpen, setIsAddSensorOpen] = useState(false);
     const [isAddActuatorOpen, setIsAddActuatorOpen] = useState(false);
+    const [isAddTankOpen, setIsAddTankOpen] = useState(false);
+    const [updatingTank, setUpdatingTank] = useState<FertilizerTank | null>(null);
+    const [deletingTank, setDeletingTank] = useState<FertilizerTank | null>(null);
+    const [tankMenuId, setTankMenuId] = useState<number | null>(null);
+    const [isAddProcessTankOpen, setIsAddProcessTankOpen] = useState(false);
+    const [editingIrrigation, setEditingIrrigation] = useState<FeedIrrigation | null>(null);
+    const [deletingIrrigation, setDeletingIrrigation] = useState<FeedIrrigation | null>(null);
+    const [irrigationMenuId, setIrrigationMenuId] = useState<number | null>(null);
+    const [addingIrrigationFeed, setAddingIrrigationFeed] = useState<{ id: number; label: string } | null>(null);
+    const [isAddFeedOpen, setIsAddFeedOpen] = useState(false);
+    const [updatingFeed, setUpdatingFeed] = useState<FertigatorFeed | null>(null);
+    const [deletingFeed, setDeletingFeed] = useState<FertigatorFeedSummary | null>(null);
+    const [setLevelFeed, setSetLevelFeed] = useState<(FertigatorFeedSummary | FertigatorFeed) | null>(null);
+    const [feedMenuId, setFeedMenuId] = useState<number | null>(null);
+    const [collapsedIrrigations, setCollapsedIrrigations] = useState<Record<number, boolean>>({});
+    const [isAddRecipeOpen, setIsAddRecipeOpen] = useState(false);
+    const [updatingRecipe, setUpdatingRecipe] = useState<FertigationRecipe | null>(null);
+    const [deletingRecipe, setDeletingRecipe] = useState<FertigationRecipe | null>(null);
+    const [recipeMenuId, setRecipeMenuId] = useState<number | null>(null);
+    const [collapsedSchedules, setCollapsedSchedules] = useState<Record<number, boolean>>({});
+    const [addingScheduleFeed, setAddingScheduleFeed] = useState<(FertigatorFeedSummary | FertigatorFeed) | null>(null);
+    const [updatingSchedule, setUpdatingSchedule] = useState<{
+        feed: FertigatorFeedSummary | FertigatorFeed;
+        schedule: FertigationSchedule;
+    } | null>(null);
+    const [deletingSchedule, setDeletingSchedule] = useState<{
+        feedId: number;
+        schedule: FertigationSchedule;
+    } | null>(null);
+    const [scheduleMenuId, setScheduleMenuId] = useState<number | null>(null);
+    const [togglingScheduleId, setTogglingScheduleId] = useState<number | null>(null);
     const [renamingSensor, setRenamingSensor] = useState<Sensor | null>(null);
     const [deletingSensor, setDeletingSensor] = useState<Sensor | null>(null);
     const [areaSensor, setAreaSensor] = useState<Sensor | null>(null);
     const [calibrationSensor, setCalibrationSensor] = useState<Sensor | null>(null);
+    const [calibrationStatusMap, setCalibrationStatusMap] = useState<Record<number, boolean>>({});
     const [renamingActuator, setRenamingActuator] = useState<Actuator | null>(null);
     const [updatingActuator, setUpdatingActuator] = useState<Actuator | null>(null);
     const [areaActuator, setAreaActuator] = useState<Actuator | null>(null);
@@ -133,14 +198,55 @@ export default function DeviceDetailView({
         }
     }, [user]);
 
-    const { device, loading, error, refetch } = useDeviceById(deviceId);
+    const isAuthorizedAdmin = canUpdateDevice(user);
+    const { device, loading, error, refetch } = useDeviceById(
+        deviceId,
+        isAuthorizedAdmin
+    );
+    const isFertigator = device?.deviceType?.toLowerCase() === "fertigator";
+    const {
+        tanks: fertilizerTanks,
+        loading: tanksLoading,
+        error: tanksError,
+        refetch: refetchTanks,
+    } = useFertilizerTanks(deviceId, isFertigator, isAuthorizedAdmin);
+    const {
+        tanks: processTanks,
+        loading: processTanksLoading,
+        error: processTanksError,
+        refetch: refetchProcessTanks,
+    } = useProcessTanks(deviceId, isFertigator, isAuthorizedAdmin);
+    const {
+        feeds,
+        loading: feedsLoading,
+        error: feedsError,
+        refetch: refetchFeeds,
+    } = useFeeds(deviceId, isFertigator, isAuthorizedAdmin);
+    const {
+        irrigations: feedIrrigations,
+        refetch: refetchFeedIrrigations,
+    } = useFeedIrrigations(deviceId, isFertigator, isAuthorizedAdmin);
+    const {
+        recipes,
+        loading: recipesLoading,
+        error: recipesError,
+        refetch: refetchRecipes,
+    } = useRecipes(deviceId, isFertigator);
+    const {
+        schedulesByFeed,
+        refetchFeed: refetchFeedSchedules,
+    } = useFertigationSchedules(
+        feeds.map((f) => f.id),
+        isFertigator
+    );
 
     // Permission checks: Admin/SuperAdmin or Device Manage permission
     const { members: farmMembers } = useFarmMembers(device?.assignment?.farmId ?? null);
     const currentMember = farmMembers.find((m) => m.userId === user?.id);
-    const isAuthorizedAdmin = canUpdateDevice(user);
     const canManageSensors = canRenameSensor(user, currentMember?.permissions);
     const canManageActuators = canRenameActuator(user, currentMember?.permissions);
+    const canManageRecipes = canRenameSensor(user, currentMember?.permissions);
+    const canManageSchedules = canRenameSensor(user, currentMember?.permissions);
 
     const statusInfo = device
         ? statusConfig[device.status] ?? statusConfig.NeverConnected
@@ -410,6 +516,7 @@ export default function DeviceDetailView({
                                         key={sensor.id}
                                         sensor={sensor}
                                         deviceId={deviceId}
+                                        calibrationOn={calibrationStatusMap[sensor.id]}
                                         sensorTypeInfo={getSensorType(sensor.sensorType)}
                                         canManage={canManageSensors}
                                         isAdmin={isAuthorizedAdmin}
@@ -569,6 +676,1117 @@ export default function DeviceDetailView({
                             </p>
                         )}
                     </div>
+
+                    {/* Fertilizer Tanks Card (Fertigator Devices Only) */}
+                    {isFertigator && (
+                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                                <div className="flex items-center gap-2">
+                                    <Droplets size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                        Fertilizer Tanks
+                                    </h2>
+                                    <span className="text-xs font-semibold text-gray-400">
+                                        {fertilizerTanks.length}
+                                    </span>
+                                </div>
+                                {isAuthorizedAdmin && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddTankOpen(true)}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                    >
+                                        <Plus size={14} />
+                                        <span>Add fertilizer tank</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {tanksError ? (
+                                <div className="rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 p-3 flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                                    <AlertCircle size={15} className="shrink-0" />
+                                    <span>{tanksError}</span>
+                                </div>
+                            ) : tanksLoading ? (
+                                <div className="py-8 flex items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <RefreshCw size={16} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <span>Loading fertilizer tanks...</span>
+                                </div>
+                            ) : fertilizerTanks.length === 0 ? (
+                                <div className="py-8 text-center">
+                                    <p className="text-sm text-gray-400">
+                                        No fertilizer tanks configured for this fertigator.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {fertilizerTanks.map((tank) => {
+                                        const cat = tank.fertilizerCategory;
+                                        const categoryClass =
+                                            cat === "Acid"
+                                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                                                : cat === "Base"
+                                                    ? "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                                                    : "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]";
+                                        const isAdminTank = "drainLevelLitres" in tank;
+
+                                        return (
+                                            <div
+                                                key={tank.id}
+                                                className="rounded-xl border border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/40 dark:bg-[#142623]/40 p-4 sm:p-5 space-y-3"
+                                            >
+                                                {/* Top Row: Tank Name + Category Badge + 3-dot Menu */}
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                        <p className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-100 truncate">
+                                                            {tank.name}
+                                                        </p>
+                                                        <span
+                                                            className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${categoryClass}`}
+                                                        >
+                                                            {tank.fertilizerCategory}
+                                                        </span>
+                                                    </div>
+
+                                                    {isAuthorizedAdmin && isAdminTank && (
+                                                        <div className="relative shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setTankMenuId((prev) =>
+                                                                        prev === tank.id ? null : tank.id
+                                                                    );
+                                                                }}
+                                                                aria-label="Tank options"
+                                                                className="p-1.5 rounded-full text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-800 cursor-pointer transition"
+                                                            >
+                                                                <MoreVertical size={15} />
+                                                            </button>
+
+                                                            {tankMenuId === tank.id && (
+                                                                <div
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
+                                                                >
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setTankMenuId(null);
+                                                                            setUpdatingTank(tank);
+                                                                        }}
+                                                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                                    >
+                                                                        <Pencil size={12} />
+                                                                        <span>Update Tank</span>
+                                                                    </button>
+                                                                    <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setTankMenuId(null);
+                                                                            setDeletingTank(tank);
+                                                                        }}
+                                                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
+                                                                    >
+                                                                        <Trash2 size={12} />
+                                                                        <span>Delete Tank</span>
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Fertilizer Type, Capacity & Drain Level line */}
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                                    <span>
+                                                        Fertilizer type{" "}
+                                                        <strong className="text-gray-700 dark:text-gray-200">
+                                                            {tank.fertilizerTypeName}
+                                                        </strong>
+                                                    </span>
+                                                    <span>·</span>
+                                                    <span>
+                                                        Capacity{" "}
+                                                        <strong className="text-gray-700 dark:text-gray-200">
+                                                            {tank.capacityLitres.toLocaleString()} L
+                                                        </strong>
+                                                    </span>
+                                                    {isAdminTank && tank.drainLevelLitres !== null && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>
+                                                                Drain level{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {tank.drainLevelLitres.toLocaleString()} L
+                                                                </strong>
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                {/* Sensors & Actuators (Admin) */}
+                                                {isAdminTank && (
+                                                    <div className="pt-2 border-t border-gray-200/60 dark:border-gray-800/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                                                        {[
+                                                            { label: "Level Sensor", part: tank.levelSensor },
+                                                            { label: "Out-Flow Sensor", part: tank.outFlowSensor },
+                                                            { label: "Output Actuator", part: tank.outputActuator },
+                                                            { label: "Circulation Actuator", part: tank.circulationActuator },
+                                                        ].map(({ label, part }) => (
+                                                            <div
+                                                                key={label}
+                                                                className="rounded-lg border border-gray-200/80 dark:border-gray-800/80 bg-white/80 dark:bg-[#0D0D0D]/80 px-3 py-2 flex flex-col gap-0.5 min-w-0"
+                                                            >
+                                                                <span className="text-[11px] text-gray-400">{label}</span>
+                                                                <span className="truncate font-medium text-gray-700 dark:text-gray-200">
+                                                                    {part ? `${part.name} (${part.deviceName})` : "—"}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Process Tanks Card (Fertigator Devices Only) */}
+                    {isFertigator && (
+                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                                <div className="flex items-center gap-2">
+                                    <Droplets size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                        Process Tanks
+                                    </h2>
+                                    <span className="text-xs font-semibold text-gray-400">
+                                        {processTanks.length}
+                                    </span>
+                                </div>
+                                {isAuthorizedAdmin && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddProcessTankOpen(true)}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                    >
+                                        <Plus size={14} />
+                                        <span>Add process tank</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {processTanksError ? (
+                                <div className="rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 p-3 flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                                    <AlertCircle size={15} className="shrink-0" />
+                                    <span>{processTanksError}</span>
+                                </div>
+                            ) : processTanksLoading ? (
+                                <div className="py-8 flex items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <RefreshCw size={16} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <span>Loading process tanks...</span>
+                                </div>
+                            ) : processTanks.length === 0 ? (
+                                <div className="py-8 text-center">
+                                    <p className="text-sm text-gray-400">
+                                        No process tanks configured for this fertigator.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {processTanks.map((tank) => {
+                                        const isFreshwater = tank.type === "Freshwater";
+                                        const typeBadgeClass = isFreshwater
+                                            ? "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                                            : "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]";
+                                        const isAdminTank = "drainLevelLitres" in tank;
+                                        const levelVal = tank.levelSensor?.value ?? null;
+                                        const capVal = tank.capacityLitres ?? null;
+                                        const levelPct =
+                                            levelVal !== null && capVal && capVal > 0
+                                                ? Math.max(0, Math.min(100, (levelVal / capVal) * 100))
+                                                : 0;
+
+                                        return (
+                                            <div
+                                                key={tank.id}
+                                                className="rounded-xl border border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/40 dark:bg-[#142623]/40 p-4 sm:p-5 space-y-3"
+                                            >
+                                                {/* Top Row: Tank Type Title + Badge */}
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                        <p className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-100 truncate">
+                                                            {tank.type}
+                                                        </p>
+                                                        <span
+                                                            className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${typeBadgeClass}`}
+                                                        >
+                                                            {isFreshwater ? "Fresh Water" : tank.type}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Capacity & Drain Level line */}
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                                    <span>
+                                                        Capacity{" "}
+                                                        <strong className="text-gray-700 dark:text-gray-200">
+                                                            {capVal !== null
+                                                                ? `${capVal.toLocaleString()} L`
+                                                                : "Mains Supply"}
+                                                        </strong>
+                                                    </span>
+                                                    {isAdminTank && tank.drainLevelLitres !== null && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>
+                                                                Drain level{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {tank.drainLevelLitres.toLocaleString()} L
+                                                                </strong>
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                {/* Level Progress Bar (when level sensor exists) */}
+                                                {tank.levelSensor && (
+                                                    <div className="space-y-1.5">
+                                                        <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">
+                                                            Level {levelVal !== null ? `${levelVal.toLocaleString()} L` : "—"}
+                                                            {capVal !== null ? ` / ${capVal.toLocaleString()} L` : ""}
+                                                        </p>
+                                                        {capVal !== null && (
+                                                            <div className="h-2 w-full max-w-xs rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden">
+                                                                <div
+                                                                    className="h-full rounded-full bg-[#004C4B] dark:bg-[#00E5A3] transition-all"
+                                                                    style={{ width: `${levelPct}%` }}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                        {isAdminTank && tank.levelSensor && (
+                                                            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                                                Level sensor{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {tank.levelSensor.name} ({tank.levelSensor.deviceName})
+                                                                </strong>
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Sensors & Actuators (Admin) */}
+                                                {isAdminTank && (
+                                                    <div className="pt-2 border-t border-gray-200/60 dark:border-gray-800/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                                                        {[
+                                                            { label: "In-Flow Sensor", part: tank.inFlowSensor, isActuator: false },
+                                                            { label: "Out-Flow Sensor", part: tank.outFlowSensor, isActuator: false },
+                                                            { label: "Input Actuator", part: tank.inputActuator, isActuator: true },
+                                                            { label: "Output Actuator", part: tank.outputActuator, isActuator: true },
+                                                            { label: "Circulation Actuator", part: tank.circulationActuator, isActuator: true },
+                                                        ].map(({ label, part, isActuator }) => (
+                                                            <div
+                                                                key={label}
+                                                                className="rounded-lg border border-gray-200/80 dark:border-gray-800/80 bg-white/80 dark:bg-[#0D0D0D]/80 px-3 py-2 flex flex-col gap-0.5 min-w-0"
+                                                            >
+                                                                <span className="text-[11px] text-gray-400">{label}</span>
+                                                                <span className="truncate font-medium text-gray-700 dark:text-gray-200">
+                                                                    {part
+                                                                        ? `${part.name} (${part.deviceName})${part.value !== null
+                                                                            ? isActuator
+                                                                                ? ` · ${part.value === 1 ? "ON" : "OFF"}`
+                                                                                : ` · ${part.value}`
+                                                                            : ""
+                                                                        }`
+                                                                        : "—"}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Feeds Card (Fertigator Devices Only) */}
+                    {isFertigator && (
+                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                                <div className="flex items-center gap-2">
+                                    <Droplets size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                        Feeds
+                                    </h2>
+                                    <span className="text-xs font-semibold text-gray-400">
+                                        {feeds.length}
+                                    </span>
+                                </div>
+                                {isAuthorizedAdmin && feeds.length < 6 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddFeedOpen(true)}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                    >
+                                        <Plus size={14} />
+                                        <span>Add feed</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {feedsError ? (
+                                <div className="rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 p-3 flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                                    <AlertCircle size={15} className="shrink-0" />
+                                    <span>{feedsError}</span>
+                                </div>
+                            ) : feedsLoading ? (
+                                <div className="py-8 flex items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <RefreshCw size={16} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <span>Loading feeds...</span>
+                                </div>
+                            ) : feeds.length === 0 ? (
+                                <div className="py-8 text-center">
+                                    <p className="text-sm text-gray-400">
+                                        No feeds configured for this fertigator.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {feeds.map((feed) => {
+                                        const isAdminFeed = "drainLevelLitres" in feed;
+                                        const feedTypeLabel =
+                                            feed.feedType === "Nft"
+                                                ? "NFT tank"
+                                                : feed.feedType === "Feed"
+                                                ? "Feed tank"
+                                                : "Outlet";
+                                        const feedTypeBadgeClass =
+                                            feed.feedType === "Outlet"
+                                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                                                : "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]";
+                                        const irrigationsForFeed = feedIrrigations.filter(
+                                            (irr) => irr.feedId === feed.id
+                                        );
+                                        const isIrrCollapsed = !!collapsedIrrigations[feed.id];
+                                        const levelVal = feed.levelSensor?.value ?? null;
+                                        const capVal = feed.capacityLitres ?? null;
+                                        const levelPct =
+                                            levelVal !== null && capVal && capVal > 0
+                                                ? Math.max(0, Math.min(100, (levelVal / capVal) * 100))
+                                                : 0;
+
+                                        return (
+                                            <div
+                                                key={feed.id}
+                                                className="rounded-xl border border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/40 dark:bg-[#142623]/40 p-4 sm:p-5 space-y-3"
+                                            >
+                                                {/* Top Row: Area Title + Feed Type Badge + 3-dot Menu */}
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                        <p className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-100 truncate">
+                                                            {formatFeedAreaTitle(feed.area)}
+                                                        </p>
+                                                        <span
+                                                            className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${feedTypeBadgeClass}`}
+                                                        >
+                                                            {feedTypeLabel}
+                                                        </span>
+                                                    </div>
+
+                                                    {(() => {
+                                                        const canChangeSetLevel =
+                                                            canManageSchedules && feed.feedType !== "Outlet";
+                                                        const canAdminEditFeed = isAuthorizedAdmin && isAdminFeed;
+                                                        if (!canChangeSetLevel && !canAdminEditFeed) return null;
+
+                                                        return (
+                                                            <div className="relative shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setFeedMenuId((prev) =>
+                                                                            prev === feed.id ? null : feed.id
+                                                                        );
+                                                                    }}
+                                                                    aria-label="Feed options"
+                                                                    className="p-1.5 rounded-full text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-800 cursor-pointer transition"
+                                                                >
+                                                                    <MoreVertical size={15} />
+                                                                </button>
+
+                                                                {feedMenuId === feed.id && (
+                                                                    <div
+                                                                        onClick={(e) => e.stopPropagation()}
+                                                                        className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
+                                                                    >
+                                                                        {canChangeSetLevel && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    setFeedMenuId(null);
+                                                                                    setSetLevelFeed(feed);
+                                                                                }}
+                                                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                                            >
+                                                                                <Gauge size={12} />
+                                                                                <span>Change Set Level</span>
+                                                                            </button>
+                                                                        )}
+                                                                        {canAdminEditFeed && (
+                                                                            <>
+                                                                                {canChangeSetLevel && (
+                                                                                    <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                                                                )}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setFeedMenuId(null);
+                                                                                        setUpdatingFeed(feed);
+                                                                                    }}
+                                                                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                                                >
+                                                                                    <Pencil size={12} />
+                                                                                    <span>Update Feed</span>
+                                                                                </button>
+                                                                                <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setFeedMenuId(null);
+                                                                                        setDeletingFeed(feed);
+                                                                                    }}
+                                                                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
+                                                                                >
+                                                                                    <Trash2 size={12} />
+                                                                                    <span>Delete Feed</span>
+                                                                                </button>
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
+                                                </div>
+
+                                                {/* Capacity & Drain Level line */}
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                                    <span>
+                                                        Capacity{" "}
+                                                        <strong className="text-gray-700 dark:text-gray-200">
+                                                            {capVal !== null ? `${capVal.toLocaleString()} L` : "—"}
+                                                        </strong>
+                                                    </span>
+                                                    {isAdminFeed && feed.drainLevelLitres !== null && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>
+                                                                Drain level{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {feed.drainLevelLitres.toLocaleString()} L
+                                                                </strong>
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                    {feed.setLevelLitres !== null && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>
+                                                                Set level{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {feed.setLevelLitres.toLocaleString()} L
+                                                                </strong>
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                {/* Level Progress Bar (when level sensor exists) */}
+                                                {feed.levelSensor && (
+                                                    <div className="space-y-1.5">
+                                                        <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">
+                                                            Level {levelVal !== null ? `${levelVal.toLocaleString()} L` : "—"}
+                                                            {capVal !== null ? ` / ${capVal.toLocaleString()} L` : ""}
+                                                        </p>
+                                                        {capVal !== null && (
+                                                            <div className="h-2 w-full max-w-xs rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden">
+                                                                <div
+                                                                    className="h-full rounded-full bg-[#004C4B] dark:bg-[#00E5A3] transition-all"
+                                                                    style={{ width: `${levelPct}%` }}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                        {isAdminFeed && feed.levelSensor && (
+                                                            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                                                Level sensor{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {feed.levelSensor.name}
+                                                                </strong>
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Active Run Banner */}
+                                                {feed.run && (
+                                                    <div className="rounded-lg bg-[#004C4B]/10 dark:bg-[#00E5A3]/10 border border-[#004C4B]/20 dark:border-[#00E5A3]/20 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                                                        <span className="font-semibold text-[#004C4B] dark:text-[#00E5A3]">
+                                                            Running: {feed.run.state} ({feed.run.mode})
+                                                        </span>
+                                                        <span className="text-gray-600 dark:text-gray-300">
+                                                            {feed.run.recipe ? `Recipe: ${feed.run.recipe.name}` : `Trigger: ${feed.run.trigger}`}
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                {/* Collapsible Irrigations Section (Admin) */}
+                                                {isAuthorizedAdmin && (
+                                                    <div className="pt-2 space-y-2.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setCollapsedIrrigations((prev) => ({
+                                                                        ...prev,
+                                                                        [feed.id]: !prev[feed.id],
+                                                                    }))
+                                                                }
+                                                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition cursor-pointer"
+                                                            >
+                                                                {isIrrCollapsed ? (
+                                                                    <ChevronDown size={14} />
+                                                                ) : (
+                                                                    <ChevronUp size={14} />
+                                                                )}
+                                                                <span>Irrigations</span>
+                                                                <span className="text-gray-400 font-medium">
+                                                                    {irrigationsForFeed.length} / 8
+                                                                </span>
+                                                            </button>
+
+                                                            {feed.feedType !== "Outlet" && irrigationsForFeed.length < 8 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setAddingIrrigationFeed({
+                                                                            id: feed.id,
+                                                                            label: formatFeedAreaTitle(feed.area),
+                                                                        })
+                                                                    }
+                                                                    className="inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-3 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:border-[#004C4B] dark:hover:border-[#00E5A3] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition cursor-pointer"
+                                                                >
+                                                                    <Plus size={12} />
+                                                                    <span>Add irrigation</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {!isIrrCollapsed && (
+                                                            irrigationsForFeed.length === 0 ? (
+                                                                <p className="text-xs text-gray-400 italic pl-1">
+                                                                    No irrigations linked.
+                                                                </p>
+                                                            ) : (
+                                                                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0D0D0D] divide-y divide-gray-100 dark:divide-gray-800">
+                                                                    {irrigationsForFeed.map((irr) => {
+                                                                        const firstArea = irr.actuator.areas?.[0] ?? null;
+                                                                        return (
+                                                                            <div
+                                                                                key={irr.id}
+                                                                                className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                                                                            >
+                                                                                <div className="min-w-0 space-y-1">
+                                                                                    <div className="flex flex-wrap items-center gap-2">
+                                                                                        <p className="text-xs sm:text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">
+                                                                                            {irr.actuator.name}
+                                                                                        </p>
+                                                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]">
+                                                                                            {irr.actuator.actuatorType}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                                        <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 px-2 py-0.5 text-[11px] text-gray-600 dark:text-gray-300">
+                                                                                            <MapPin size={10} className="text-gray-400" />
+                                                                                            <span>{formatFeedAreaTitle(firstArea)}</span>
+                                                                                        </span>
+                                                                                    </div>
+                                                                                </div>
+
+                                                                                <div className="relative shrink-0">
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={(e) => {
+                                                                                            e.stopPropagation();
+                                                                                            setIrrigationMenuId((prev) =>
+                                                                                                prev === irr.id ? null : irr.id
+                                                                                            );
+                                                                                        }}
+                                                                                        aria-label="Irrigation options"
+                                                                                        className="p-1.5 rounded-full text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                                                                                    >
+                                                                                        <MoreVertical size={14} />
+                                                                                    </button>
+
+                                                                                    {irrigationMenuId === irr.id && (
+                                                                                        <div
+                                                                                            onClick={(e) => e.stopPropagation()}
+                                                                                            className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
+                                                                                        >
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => {
+                                                                                                    setIrrigationMenuId(null);
+                                                                                                    setEditingIrrigation(irr);
+                                                                                                }}
+                                                                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                                                            >
+                                                                                                <Pencil size={12} />
+                                                                                                <span>Update Irrigation</span>
+                                                                                            </button>
+                                                                                            <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => {
+                                                                                                    setIrrigationMenuId(null);
+                                                                                                    setDeletingIrrigation(irr);
+                                                                                                }}
+                                                                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
+                                                                                            >
+                                                                                                <Trash2 size={12} />
+                                                                                                <span>Delete Irrigation</span>
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            )
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Collapsible Fertigation Schedules Section */}
+                                                {(() => {
+                                                    const schedulesForFeed = schedulesByFeed[feed.id] ?? [];
+                                                    const isSchedCollapsed = !!collapsedSchedules[feed.id];
+
+                                                    return (
+                                                        <div className="pt-2 space-y-2.5">
+                                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setCollapsedSchedules((prev) => ({
+                                                                            ...prev,
+                                                                            [feed.id]: !prev[feed.id],
+                                                                        }))
+                                                                    }
+                                                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition cursor-pointer"
+                                                                >
+                                                                    {isSchedCollapsed ? (
+                                                                        <ChevronDown size={14} />
+                                                                    ) : (
+                                                                        <ChevronUp size={14} />
+                                                                    )}
+                                                                    <span>Fertigation schedules</span>
+                                                                    <span className="text-gray-400 font-medium">
+                                                                        {schedulesForFeed.length} / 8
+                                                                    </span>
+                                                                </button>
+
+                                                                {canManageSchedules && schedulesForFeed.length < 8 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setAddingScheduleFeed(feed)}
+                                                                        className="inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1A1A1E] px-3 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:border-[#004C4B] dark:hover:border-[#00E5A3] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition cursor-pointer"
+                                                                    >
+                                                                        <Plus size={12} />
+                                                                        <span>Add schedule</span>
+                                                                    </button>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Next Schedule Line */}
+                                                            {feed.nextSchedule && (
+                                                                <p className="text-[11px] text-gray-400">
+                                                                    Next: {feed.nextSchedule.name} ·{" "}
+                                                                    {new Date(feed.nextSchedule.runAt).toLocaleString([], {
+                                                                        month: "short",
+                                                                        day: "numeric",
+                                                                        year: "numeric",
+                                                                        hour: "numeric",
+                                                                        minute: "2-digit",
+                                                                    })}
+                                                                    {feed.nextSchedule.recipe?.name
+                                                                        ? ` · ${feed.nextSchedule.recipe.name}`
+                                                                        : ""}
+                                                                </p>
+                                                            )}
+
+                                                            {!isSchedCollapsed && (
+                                                                schedulesForFeed.length === 0 ? (
+                                                                    <p className="text-xs text-gray-400 pl-5">
+                                                                        No fertigation schedules configured for this feed.
+                                                                    </p>
+                                                                ) : (
+                                                                    <div className="rounded-lg border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#0D0D0D] divide-y divide-gray-100 dark:divide-gray-800/80">
+                                                                        {schedulesForFeed.map((sched) => (
+                                                                            <div
+                                                                                key={sched.id}
+                                                                                className="px-4 py-3 space-y-1"
+                                                                            >
+                                                                                <div className="flex items-center justify-between gap-2">
+                                                                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                                                        <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">
+                                                                                            {sched.name}
+                                                                                        </p>
+                                                                                        {sched.startWithDrain && (
+                                                                                            <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]">
+                                                                                                Drain first
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </div>
+
+                                                                                    <div className="flex items-center gap-2 shrink-0">
+                                                                                        {canManageSchedules ? (
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                role="switch"
+                                                                                                aria-checked={sched.isEnabled}
+                                                                                                aria-label={sched.isEnabled ? "Disable schedule" : "Enable schedule"}
+                                                                                                disabled={togglingScheduleId === sched.id}
+                                                                                                onClick={async () => {
+                                                                                                    setTogglingScheduleId(sched.id);
+                                                                                                    try {
+                                                                                                        await updateFertigationSchedule(sched.id, {
+                                                                                                            name: sched.name,
+                                                                                                            recipeId: sched.recipe.id,
+                                                                                                            cronExpression: sched.cronExpression,
+                                                                                                            fillLevelLitres: sched.fillLevelLitres,
+                                                                                                            startWithDrain: sched.startWithDrain,
+                                                                                                            isEnabled: !sched.isEnabled,
+                                                                                                        });
+                                                                                                        await refetchFeedSchedules(feed.id);
+                                                                                                        refetchFeeds();
+                                                                                                    } catch {
+                                                                                                        // ignore
+                                                                                                    } finally {
+                                                                                                        setTogglingScheduleId(null);
+                                                                                                    }
+                                                                                                }}
+                                                                                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
+                                                                                                    sched.isEnabled
+                                                                                                        ? "bg-[#004C4B] dark:bg-[#00E5A3]"
+                                                                                                        : "bg-gray-300 dark:bg-gray-700"
+                                                                                                }`}
+                                                                                            >
+                                                                                                <span
+                                                                                                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#0D0D0D] transition-transform ${
+                                                                                                        sched.isEnabled ? "translate-x-4.5" : "translate-x-1"
+                                                                                                    }`}
+                                                                                                />
+                                                                                            </button>
+                                                                                        ) : (
+                                                                                            <span
+                                                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                                                                                    sched.isEnabled
+                                                                                                        ? "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]"
+                                                                                                        : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                                                                                                }`}
+                                                                                            >
+                                                                                                {sched.isEnabled ? "Enabled" : "Disabled"}
+                                                                                            </span>
+                                                                                        )}
+
+                                                                                        {canManageSchedules && (
+                                                                                            <div className="relative">
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => {
+                                                                                                        e.stopPropagation();
+                                                                                                        setScheduleMenuId((prev) =>
+                                                                                                            prev === sched.id ? null : sched.id
+                                                                                                        );
+                                                                                                    }}
+                                                                                                    aria-label="Schedule options"
+                                                                                                    className="p-1.5 rounded-full text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                                                                                                >
+                                                                                                    <MoreVertical size={14} />
+                                                                                                </button>
+
+                                                                                                {scheduleMenuId === sched.id && (
+                                                                                                    <div
+                                                                                                        onClick={(e) => e.stopPropagation()}
+                                                                                                        className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
+                                                                                                    >
+                                                                                                        <button
+                                                                                                            type="button"
+                                                                                                            onClick={() => {
+                                                                                                                setScheduleMenuId(null);
+                                                                                                                setUpdatingSchedule({ feed, schedule: sched });
+                                                                                                            }}
+                                                                                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                                                                        >
+                                                                                                            <Pencil size={12} />
+                                                                                                            <span>Update Schedule</span>
+                                                                                                        </button>
+                                                                                                        <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                                                                                        <button
+                                                                                                            type="button"
+                                                                                                            onClick={() => {
+                                                                                                                setScheduleMenuId(null);
+                                                                                                                setDeletingSchedule({ feedId: feed.id, schedule: sched });
+                                                                                                            }}
+                                                                                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
+                                                                                                        >
+                                                                                                            <Trash2 size={12} />
+                                                                                                            <span>Delete Schedule</span>
+                                                                                                        </button>
+                                                                                                    </div>
+                                                                                                )}
+                                                                                            </div>
+                                                                                        )}
+                                                                                    </div>
+                                                                                </div>
+
+                                                                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                                                    {formatFertigationCronHuman(sched.cronExpression)}
+                                                                                </p>
+                                                                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                                                    Recipe{" "}
+                                                                                    <strong className="font-medium text-gray-700 dark:text-gray-200">
+                                                                                        {sched.recipe.name}
+                                                                                    </strong>{" "}
+                                                                                    · Fill to{" "}
+                                                                                    <strong className="font-medium text-gray-700 dark:text-gray-200">
+                                                                                        {sched.fillLevelLitres.toLocaleString()} L
+                                                                                    </strong>
+                                                                                </p>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Recipes Card (Fertigator Devices Only) */}
+                    {isFertigator && (
+                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                                <div className="flex items-center gap-2">
+                                    <FlaskConical size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                        Recipes
+                                    </h2>
+                                    <span className="text-xs font-semibold text-gray-400">
+                                        {recipes.length}
+                                    </span>
+                                </div>
+                                {canManageRecipes && recipes.length < 8 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddRecipeOpen(true)}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                    >
+                                        <Plus size={14} />
+                                        <span>Add recipe</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {recipesError ? (
+                                <div className="rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 p-3 flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                                    <AlertCircle size={15} className="shrink-0" />
+                                    <span>{recipesError}</span>
+                                </div>
+                            ) : recipesLoading ? (
+                                <div className="py-8 flex items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <RefreshCw size={16} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
+                                    <span>Loading recipes...</span>
+                                </div>
+                            ) : recipes.length === 0 ? (
+                                <div className="py-8 text-center">
+                                    <p className="text-sm text-gray-400">
+                                        No recipes configured for this fertigator.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {recipes.map((recipe) => {
+                                        const primaryStep = recipe.steps.find((s) => s.mode !== "Ph");
+                                        const primaryMode = primaryStep?.mode ?? recipe.steps[0]?.mode ?? "Ec";
+                                        const modeBadgeClass =
+                                            primaryMode === "Ph"
+                                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                                                : "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]";
+
+                                        return (
+                                            <div
+                                                key={recipe.id}
+                                                className="rounded-xl border border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/40 dark:bg-[#142623]/40 p-4 sm:p-5 space-y-3"
+                                            >
+                                                {/* Top Row: Recipe Name + Mode Badge + 3-dot Menu */}
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                        <p className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-100 truncate">
+                                                            {recipe.name}
+                                                        </p>
+                                                        <span
+                                                            className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${modeBadgeClass}`}
+                                                        >
+                                                            {primaryMode === "Ec" ? "EC" : primaryMode === "Ph" ? "pH" : primaryMode}
+                                                        </span>
+                                                        {recipe.finalEc !== null && (
+                                                            <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+                                                                Final EC {recipe.finalEc} mS/cm
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {canManageRecipes && (
+                                                        <div className="relative shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setRecipeMenuId((prev) =>
+                                                                        prev === recipe.id ? null : recipe.id
+                                                                    );
+                                                                }}
+                                                                aria-label="Recipe options"
+                                                                className="p-1.5 rounded-full text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-800 cursor-pointer transition"
+                                                            >
+                                                                <MoreVertical size={15} />
+                                                            </button>
+
+                                                            {recipeMenuId === recipe.id && (
+                                                                <div
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
+                                                                >
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setRecipeMenuId(null);
+                                                                            setUpdatingRecipe(recipe);
+                                                                        }}
+                                                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                                    >
+                                                                        <Pencil size={12} />
+                                                                        <span>Update Recipe</span>
+                                                                    </button>
+                                                                    <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setRecipeMenuId(null);
+                                                                            setDeletingRecipe(recipe);
+                                                                        }}
+                                                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
+                                                                    >
+                                                                        <Trash2 size={12} />
+                                                                        <span>Delete Recipe</span>
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Metadata line */}
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                                                    <span>
+                                                        Steps{" "}
+                                                        <strong className="text-gray-700 dark:text-gray-200">
+                                                            {recipe.steps.length}
+                                                        </strong>
+                                                    </span>
+                                                    {primaryMode === "Ec" && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>
+                                                                Total EC{" "}
+                                                                <strong className="text-gray-700 dark:text-gray-200">
+                                                                    {recipe.steps
+                                                                        .filter((s) => s.mode === "Ec" && s.value !== null)
+                                                                        .reduce((acc, s) => acc + (s.value ?? 0), 0)
+                                                                        .toFixed(2).replace(/\.?0+$/, "")}{" "}
+                                                                    mS/cm
+                                                                </strong>
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                {/* Steps list */}
+                                                {recipe.steps.length > 0 && (
+                                                    <div className="rounded-lg border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#0D0D0D] divide-y divide-gray-100 dark:divide-gray-800/80">
+                                                        {recipe.steps.map((step) => {
+                                                            const valueDisplay =
+                                                                step.mode === "Ph"
+                                                                    ? `pH ${step.low ?? "—"} – ${step.high ?? "—"}`
+                                                                    : step.mode === "Ec"
+                                                                    ? `+${step.value ?? "—"} mS/cm`
+                                                                    : step.mode === "Rate"
+                                                                    ? `${step.value ?? "—"} ml/L`
+                                                                    : step.mode === "Ratio"
+                                                                    ? `1 : ${step.value ?? "—"}`
+                                                                    : `${step.value ?? "—"} s`;
+
+                                                            return (
+                                                                <div
+                                                                    key={step.number}
+                                                                    className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                                                >
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#E8F2EF] dark:bg-[#102A27] text-[#004C4B] dark:text-[#00E5A3] text-[11px] font-bold shrink-0">
+                                                                            {step.number}
+                                                                        </span>
+                                                                        <span className="font-medium text-gray-800 dark:text-gray-100 truncate">
+                                                                            {step.mode === "Ph"
+                                                                                ? "Acid / Base Tanks"
+                                                                                : step.tank
+                                                                                ? step.tank.name
+                                                                                : "Deleted Tank"}
+                                                                        </span>
+                                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 shrink-0">
+                                                                            {step.mode === "Ec" ? "EC" : step.mode === "Ph" ? "pH" : step.mode}
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="font-semibold text-gray-900 dark:text-gray-100 shrink-0">
+                                                                        {valueDisplay}
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -622,6 +1840,215 @@ export default function DeviceDetailView({
                 />
             )}
 
+            {/* Add Fertilizer Tank Modal */}
+            {device && isFertigator && (
+                <AddFertilizerTankModal
+                    deviceId={deviceId}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={isAddTankOpen}
+                    onClose={() => setIsAddTankOpen(false)}
+                    onTankAdded={() => {
+                        refetchTanks();
+                    }}
+                />
+            )}
+
+            {/* Update Fertilizer Tank Modal */}
+            {device && isFertigator && (
+                <UpdateFertilizerTankModal
+                    tank={updatingTank}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={!!updatingTank}
+                    onClose={() => setUpdatingTank(null)}
+                    onTankUpdated={() => {
+                        refetchTanks();
+                        setUpdatingTank(null);
+                    }}
+                />
+            )}
+
+            {/* Delete Fertilizer Tank Modal */}
+            <DeleteFertilizerTankModal
+                tank={deletingTank}
+                isOpen={!!deletingTank}
+                onClose={() => setDeletingTank(null)}
+                onTankDeleted={() => {
+                    refetchTanks();
+                    setDeletingTank(null);
+                }}
+            />
+
+            {/* Add Process Tank Modal */}
+            {device && isFertigator && (
+                <AddProcessTankModal
+                    deviceId={deviceId}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={isAddProcessTankOpen}
+                    onClose={() => setIsAddProcessTankOpen(false)}
+                    onTankAdded={() => {
+                        refetchProcessTanks();
+                    }}
+                />
+            )}
+
+            {/* Update Feed Irrigation Modal */}
+            {device && isFertigator && (
+                <UpdateFeedIrrigationModal
+                    irrigation={editingIrrigation}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={!!editingIrrigation}
+                    onClose={() => setEditingIrrigation(null)}
+                    onIrrigationUpdated={() => {
+                        refetchFeedIrrigations();
+                        setEditingIrrigation(null);
+                    }}
+                />
+            )}
+
+            {/* Add Feed Irrigation Modal */}
+            {device && isFertigator && (
+                <AddFeedIrrigationModal
+                    feedId={addingIrrigationFeed?.id ?? null}
+                    feedLabel={addingIrrigationFeed?.label ?? ""}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={!!addingIrrigationFeed}
+                    onClose={() => setAddingIrrigationFeed(null)}
+                    onIrrigationAdded={() => {
+                        refetchFeedIrrigations();
+                    }}
+                />
+            )}
+
+            {/* Delete Feed Irrigation Modal */}
+            <DeleteFeedIrrigationModal
+                irrigation={deletingIrrigation}
+                isOpen={!!deletingIrrigation}
+                onClose={() => setDeletingIrrigation(null)}
+                onIrrigationDeleted={() => {
+                    refetchFeedIrrigations();
+                    setDeletingIrrigation(null);
+                }}
+            />
+
+            {/* Add Feed Modal */}
+            {device && isFertigator && (
+                <AddFeedModal
+                    deviceId={deviceId}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={isAddFeedOpen}
+                    onClose={() => setIsAddFeedOpen(false)}
+                    onFeedAdded={() => {
+                        refetchFeeds();
+                    }}
+                />
+            )}
+
+            {/* Update Feed Modal */}
+            {device && isFertigator && (
+                <UpdateFeedModal
+                    feed={updatingFeed}
+                    farmId={device.assignment?.farmId ?? 0}
+                    isOpen={!!updatingFeed}
+                    onClose={() => setUpdatingFeed(null)}
+                    onFeedUpdated={() => {
+                        refetchFeeds();
+                        refetchFeedIrrigations();
+                        setUpdatingFeed(null);
+                    }}
+                />
+            )}
+
+            {/* Delete Feed Modal */}
+            <DeleteFeedModal
+                feed={deletingFeed}
+                feedLabel={deletingFeed ? formatFeedAreaTitle(deletingFeed.area) : ""}
+                isOpen={!!deletingFeed}
+                onClose={() => setDeletingFeed(null)}
+                onFeedDeleted={() => {
+                    refetchFeeds();
+                    refetchFeedIrrigations();
+                    setDeletingFeed(null);
+                }}
+            />
+
+            {/* Update Feed Set Level Modal */}
+            <UpdateFeedSetLevelModal
+                feed={setLevelFeed}
+                feedLabel={setLevelFeed ? formatFeedAreaTitle(setLevelFeed.area) : ""}
+                isOpen={!!setLevelFeed}
+                onClose={() => setSetLevelFeed(null)}
+                onUpdated={() => {
+                    refetchFeeds();
+                    setSetLevelFeed(null);
+                }}
+            />
+
+            {/* Add / Update Recipe Modal */}
+            {device && isFertigator && (
+                <RecipeFormModal
+                    deviceId={deviceId}
+                    recipe={updatingRecipe}
+                    fertilizerTanks={fertilizerTanks}
+                    isOpen={isAddRecipeOpen || !!updatingRecipe}
+                    onClose={() => {
+                        setIsAddRecipeOpen(false);
+                        setUpdatingRecipe(null);
+                    }}
+                    onSaved={() => {
+                        refetchRecipes();
+                    }}
+                />
+            )}
+
+            {/* Delete Recipe Modal */}
+            <DeleteRecipeModal
+                recipe={deletingRecipe}
+                isOpen={!!deletingRecipe}
+                onClose={() => setDeletingRecipe(null)}
+                onRecipeDeleted={() => {
+                    refetchRecipes();
+                    setDeletingRecipe(null);
+                }}
+            />
+
+            {/* Add / Update Fertigation Schedule Modal */}
+            {device && isFertigator && (
+                <FertigationScheduleFormModal
+                    feed={addingScheduleFeed ?? updatingSchedule?.feed ?? null}
+                    feedLabel={
+                        addingScheduleFeed
+                            ? formatFeedAreaTitle(addingScheduleFeed.area)
+                            : updatingSchedule
+                            ? formatFeedAreaTitle(updatingSchedule.feed.area)
+                            : ""
+                    }
+                    schedule={updatingSchedule?.schedule ?? null}
+                    recipes={recipes}
+                    isOpen={!!addingScheduleFeed || !!updatingSchedule}
+                    onClose={() => {
+                        setAddingScheduleFeed(null);
+                        setUpdatingSchedule(null);
+                    }}
+                    onSaved={(fId) => {
+                        refetchFeedSchedules(fId);
+                        refetchFeeds();
+                    }}
+                />
+            )}
+
+            {/* Delete Fertigation Schedule Modal */}
+            <DeleteFertigationScheduleModal
+                schedule={deletingSchedule?.schedule ?? null}
+                feedId={deletingSchedule?.feedId ?? null}
+                isOpen={!!deletingSchedule}
+                onClose={() => setDeletingSchedule(null)}
+                onScheduleDeleted={(fId) => {
+                    refetchFeedSchedules(fId);
+                    refetchFeeds();
+                    setDeletingSchedule(null);
+                }}
+            />
+
             {/* Delete Sensor Modal */}
             <DeleteSensorModal
                 sensor={deletingSensor}
@@ -650,7 +2077,13 @@ export default function DeviceDetailView({
                 sensor={calibrationSensor}
                 isOpen={!!calibrationSensor}
                 onClose={() => setCalibrationSensor(null)}
-                onCalibrationUpdated={() => {
+                onCalibrationUpdated={(sensorId, slots) => {
+                    const isOn = slots.some((v) => v !== null && v !== undefined);
+                    setCalibrationStatusMap((prev) => ({
+                        ...prev,
+                        [sensorId]: isOn,
+                    }));
+                    refetch();
                     setCalibrationSensor(null);
                 }}
             />

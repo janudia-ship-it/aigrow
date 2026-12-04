@@ -8,29 +8,13 @@ import {
 } from "@/lib/auth/session";
 import { BACKEND_URL } from "@/lib/api/api-config";
 import { AuthErrorCode } from "@/features/auth/types/auth.types";
-import type { RefreshTokenApiResponse } from "@/features/auth/types/auth.types";
+import { refreshWithBackendSingleFlight } from "@/lib/auth/refresh-lock";
 
 async function attemptRefresh(refreshToken: string) {
   try {
-    const refreshRes = await fetch(`${BACKEND_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ refreshToken }),
-      cache: "no-store",
-    });
+    const { ok, result } = await refreshWithBackendSingleFlight(refreshToken);
 
-    const result: RefreshTokenApiResponse = await refreshRes.json().catch(() => ({
-      errorCode: 500,
-      errorMessage: "Invalid response from auth server",
-      success: false,
-      message: null,
-      data: null,
-    }));
-
-    if (refreshRes.ok && result.success && result.data) {
+    if (ok && result.data) {
       const authData = result.data;
       const isProd = process.env.NODE_ENV === "production";
 
@@ -157,9 +141,7 @@ export async function GET() {
     // Check if session was terminated or invalidated on another device
     const isExpiredByOtherDevice =
       data.errorCode === AuthErrorCode.SESSION_EXPIRED_OTHER_DEVICE ||
-      data.errorCode === 2008 ||
-      (typeof data.errorMessage === "string" &&
-        data.errorMessage.toLowerCase().includes("session"));
+      data.errorCode === 2008;
 
     if (isExpiredByOtherDevice) {
       await clearAuthSession();

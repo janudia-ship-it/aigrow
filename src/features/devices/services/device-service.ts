@@ -41,6 +41,51 @@ import type {
     ActuatorHistoryApiResponse,
     ActuatorStateHistory,
     ActuatorStateHistoryApiResponse,
+    UpdateSensorCalibrationPayload,
+    UpdateSensorCalibrationApiResponse,
+    AdminDeviceDetails,
+    AdminDeviceDetailsApiResponse,
+    FertilizerTankSummary,
+    FertilizerTanksApiResponse,
+    FertilizerTank,
+    AdminFertilizerTanksApiResponse,
+    FertilizerType,
+    FertilizerTypesApiResponse,
+    AddFertilizerTankPayload,
+    AddFertilizerTankResponse,
+    UpdateFertilizerTankPayload,
+    FertilizerTankActionApiResponse,
+    FertigatorProcessTankSummary,
+    ProcessTanksApiResponse,
+    FertigatorProcessTank,
+    AdminProcessTanksApiResponse,
+    AddProcessTankPayload,
+    AddProcessTankResponse,
+    FertigatorFeedSummary,
+    FeedsApiResponse,
+    FertigatorFeed,
+    AdminFeedsApiResponse,
+    FeedIrrigation,
+    FeedIrrigationsApiResponse,
+    UpdateFeedIrrigationPayload,
+    FeedIrrigationActionApiResponse,
+    AddFeedIrrigationPayload,
+    AddFeedIrrigationResponse,
+    AddFeedPayload,
+    AddFeedResponse,
+    UpdateFeedPayload,
+    FeedActionApiResponse,
+    FertigationRecipe,
+    RecipesApiResponse,
+    RecipePayload,
+    AddRecipeResponse,
+    RecipeActionApiResponse,
+    FertigationSchedule,
+    FertigationSchedulesApiResponse,
+    FertigationSchedulePayload,
+    AddFertigationScheduleResponse,
+    FertigationScheduleActionApiResponse,
+    UpdateFeedSetLevelPayload,
 } from "../types/device";
 
 export async function getFarmDevices(
@@ -1149,6 +1194,1158 @@ export async function getActuatorStateHistory(
     }
 
     return result.data;
+}
+
+export async function updateSensorCalibration(
+    sensorId: number,
+    payload: UpdateSensorCalibrationPayload
+): Promise<void> {
+    const response = await fetch(`/api/admin/sensors/${sensorId}/calibration`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: UpdateSensorCalibrationApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update sensor calibration",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3301) {
+            throw new Error("Sensor not found.");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(
+                result.errorMessage || "Invalid calibration slot value. Check range and decimal places."
+            );
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to update sensor calibration");
+    }
+}
+
+export async function getAdminDeviceSetup(
+    deviceId: number
+): Promise<AdminDeviceDetails> {
+    const response = await fetch(`/api/admin/devices/${deviceId}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: AdminDeviceDetailsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch device setup",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve device setup");
+    }
+
+    return result.data;
+}
+
+export async function getDeviceFertilizerTanks(
+    deviceId: number
+): Promise<FertilizerTankSummary[]> {
+    const response = await fetch(`/api/devices/${deviceId}/fertilizer-tanks`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: FertilizerTanksApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch fertilizer tanks",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4034) {
+            throw new Error("Fertilizer tanks are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertilizer tanks");
+    }
+
+    return result.data;
+}
+
+export async function getAdminDeviceFertilizerTanks(
+    deviceId: number
+): Promise<FertilizerTank[]> {
+    const response = await fetch(
+        `/api/admin/devices/${deviceId}/fertilizer-tanks`,
+        {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+        }
+    );
+
+    const result: AdminFertilizerTanksApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch admin fertilizer tanks",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4034) {
+            throw new Error("Fertilizer tanks are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertilizer tanks");
+    }
+
+    return result.data;
+}
+
+export async function getFertilizerTypes(): Promise<FertilizerType[]> {
+    const response = await fetch("/api/admin/fertilizer-types", {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: FertilizerTypesApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch fertilizer types",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertilizer types");
+    }
+
+    return result.data;
+}
+
+export async function addFertilizerTank(
+    deviceId: number,
+    payload: AddFertilizerTankPayload
+): Promise<{ id: number }> {
+    const response = await fetch(
+        `/api/admin/devices/${deviceId}/fertilizer-tanks`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        }
+    );
+
+    const result: AddFertilizerTankResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to create fertilizer tank",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4034) {
+            throw new Error("Only a fertigator device can have fertilizer tanks.");
+        }
+        if (result.errorCode === 4036) {
+            throw new Error("A fertilizer tank with this name already exists on this device.");
+        }
+        if (result.errorCode === 3305) {
+            throw new Error("Selected fertilizer type was not found.");
+        }
+        if (result.errorCode === 3301) {
+            throw new Error("Selected sensor was not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected sensor or actuator must belong to a device on the same farm.");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check tank details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to create fertilizer tank");
+    }
+
+    return result.data;
+}
+
+export async function updateFertilizerTank(
+    tankId: number,
+    payload: UpdateFertilizerTankPayload
+): Promise<void> {
+    const response = await fetch(`/api/admin/fertilizer-tanks/${tankId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: FertilizerTankActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update fertilizer tank",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3306) {
+            throw new Error("Fertilizer tank not found.");
+        }
+        if (result.errorCode === 4049) {
+            throw new Error("Fertilizer type cannot be changed once the tank is created.");
+        }
+        if (result.errorCode === 4036) {
+            throw new Error("A fertilizer tank with this name already exists on this device.");
+        }
+        if (result.errorCode === 3301) {
+            throw new Error("Selected sensor was not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected sensor or actuator must belong to a device on the same farm.");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check tank details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to update fertilizer tank");
+    }
+}
+
+export async function deleteFertilizerTank(tankId: number): Promise<void> {
+    const response = await fetch(`/api/admin/fertilizer-tanks/${tankId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+    });
+
+    const result: FertilizerTankActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to delete fertilizer tank",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3306) {
+            throw new Error("Fertilizer tank not found.");
+        }
+        if (result.errorCode === 4048) {
+            throw new Error(
+                result.errorMessage ||
+                    "Cannot delete this tank because it is currently used by one or more recipes."
+            );
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to delete fertilizer tank");
+    }
+}
+
+export async function getDeviceProcessTanks(
+    deviceId: number
+): Promise<FertigatorProcessTankSummary[]> {
+    const response = await fetch(`/api/devices/${deviceId}/process-tanks`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: ProcessTanksApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch process tanks",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4058) {
+            throw new Error("Process tanks are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve process tanks");
+    }
+
+    return result.data;
+}
+
+export async function getAdminDeviceProcessTanks(
+    deviceId: number
+): Promise<FertigatorProcessTank[]> {
+    const response = await fetch(`/api/admin/devices/${deviceId}/process-tanks`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: AdminProcessTanksApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch admin process tanks",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4058) {
+            throw new Error("Process tanks are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve process tanks");
+    }
+
+    return result.data;
+}
+
+export async function addProcessTank(
+    deviceId: number,
+    payload: AddProcessTankPayload
+): Promise<{ id: number }> {
+    const response = await fetch(
+        `/api/admin/devices/${deviceId}/process-tanks`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        }
+    );
+
+    const result: AddProcessTankResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to create process tank",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4058) {
+            throw new Error("Only a fertigator device can have process tanks.");
+        }
+        if (result.errorCode === 4059) {
+            throw new Error(`A ${payload.type} tank already exists on this fertigator.`);
+        }
+        if (result.errorCode === 3301) {
+            throw new Error("Selected sensor was not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected sensor or actuator must belong to a device on the same farm.");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check process tank details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to create process tank");
+    }
+
+    return result.data;
+}
+
+export async function getDeviceFeeds(
+    deviceId: number
+): Promise<FertigatorFeedSummary[]> {
+    const response = await fetch(`/api/devices/${deviceId}/feeds`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: FeedsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch feeds",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4038) {
+            throw new Error("Feeds are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve feeds");
+    }
+
+    return result.data;
+}
+
+export async function getAdminDeviceFeeds(
+    deviceId: number
+): Promise<FertigatorFeed[]> {
+    const response = await fetch(`/api/admin/devices/${deviceId}/feeds`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: AdminFeedsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch admin feeds",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4038) {
+            throw new Error("Feeds are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve feeds");
+    }
+
+    return result.data;
+}
+
+export async function getAdminFeedIrrigations(
+    deviceId: number
+): Promise<FeedIrrigation[]> {
+    const response = await fetch(
+        `/api/admin/devices/${deviceId}/feed-irrigations`,
+        {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+        }
+    );
+
+    const result: FeedIrrigationsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch feed irrigations",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4038) {
+            throw new Error("Feed irrigations are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve feed irrigations");
+    }
+
+    return result.data;
+}
+
+export async function updateFeedIrrigation(
+    irrigationId: number,
+    payload: UpdateFeedIrrigationPayload
+): Promise<void> {
+    const response = await fetch(`/api/admin/feed-irrigations/${irrigationId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: FeedIrrigationActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update feed irrigation",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3312) {
+            throw new Error("Feed irrigation not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected actuator must belong to a device on the same farm.");
+        }
+        if (result.errorCode === 4060 || result.errorCode === 4061) {
+            throw new Error(result.errorMessage || "This actuator cannot be used for this feed irrigation.");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check the actuator selection.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to update feed irrigation");
+    }
+}
+
+export async function addFeedIrrigation(
+    feedId: number,
+    payload: AddFeedIrrigationPayload
+): Promise<{ id: number }> {
+    const response = await fetch(`/api/admin/feeds/${feedId}/irrigations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: AddFeedIrrigationResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to add feed irrigation",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3307) {
+            throw new Error("Feed not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected actuator must belong to a device on the same farm.");
+        }
+        if (result.errorCode === 4060) {
+            throw new Error("This actuator is already used as an irrigation on a feed.");
+        }
+        if (result.errorCode === 4061) {
+            throw new Error(
+                result.errorMessage ||
+                    "The actuator's served areas must match or fall within the feed's area."
+            );
+        }
+        if (result.errorCode === 4062) {
+            throw new Error("Feed irrigation limit reached (maximum 8 irrigations per feed).");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Actuator is required.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to add feed irrigation");
+    }
+
+    return result.data;
+}
+
+export async function deleteFeedIrrigation(irrigationId: number): Promise<void> {
+    const response = await fetch(`/api/admin/feed-irrigations/${irrigationId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+    });
+
+    const result: FeedIrrigationActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to delete feed irrigation",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3312) {
+            throw new Error("Feed irrigation not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to delete feed irrigation");
+    }
+}
+
+export async function addFeed(
+    deviceId: number,
+    payload: AddFeedPayload
+): Promise<{ id: number }> {
+    const response = await fetch(`/api/admin/devices/${deviceId}/feeds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: AddFeedResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to create feed",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4038) {
+            throw new Error("Only a fertigator device can have feeds.");
+        }
+        if (result.errorCode === 3201) {
+            throw new Error("Selected zone was not found on this farm.");
+        }
+        if (result.errorCode === 3202) {
+            throw new Error("Selected block was not found in this zone.");
+        }
+        if (result.errorCode === 4031) {
+            throw new Error("Selected area is outside this device's placement.");
+        }
+        if (result.errorCode === 3301) {
+            throw new Error("Selected sensor was not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected sensor or actuator must belong to a device on the same farm.");
+        }
+        if (result.errorCode === 4040) {
+            throw new Error("Feed limit reached: maximum 6 feeds per fertigator.");
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check feed details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to create feed");
+    }
+
+    return result.data;
+}
+
+export async function updateFeed(
+    feedId: number,
+    payload: UpdateFeedPayload
+): Promise<void> {
+    const response = await fetch(`/api/admin/feeds/${feedId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: FeedActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update feed",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3307) {
+            throw new Error("Feed not found.");
+        }
+        if (result.errorCode === 3201) {
+            throw new Error("Selected zone was not found on this farm.");
+        }
+        if (result.errorCode === 3202) {
+            throw new Error("Selected block was not found in this zone.");
+        }
+        if (result.errorCode === 4031) {
+            throw new Error("Selected area is outside this device's placement.");
+        }
+        if (result.errorCode === 3301) {
+            throw new Error("Selected sensor was not found.");
+        }
+        if (result.errorCode === 3302) {
+            throw new Error("Selected actuator was not found.");
+        }
+        if (result.errorCode === 4035) {
+            throw new Error("Selected sensor or actuator must belong to a device on the same farm.");
+        }
+        if (
+            result.errorCode === 4056 ||
+            result.errorCode === 4067 ||
+            result.errorCode === 4063
+        ) {
+            throw new Error(
+                result.errorMessage ||
+                    "Feed range or area conflicts with existing schedules, set level, or irrigations."
+            );
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check feed details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to update feed");
+    }
+}
+
+export async function deleteFeed(feedId: number): Promise<void> {
+    const response = await fetch(`/api/admin/feeds/${feedId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+    });
+
+    const result: FeedActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to delete feed",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3307) {
+            throw new Error("Feed not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to delete feed");
+    }
+}
+
+export async function getDeviceRecipes(
+    deviceId: number
+): Promise<FertigationRecipe[]> {
+    const response = await fetch(`/api/devices/${deviceId}/recipes`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: RecipesApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch recipes",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4042) {
+            throw new Error("Recipes are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve recipes");
+    }
+
+    return result.data;
+}
+
+export async function addRecipe(
+    deviceId: number,
+    payload: RecipePayload
+): Promise<{ id: number }> {
+    const response = await fetch(`/api/devices/${deviceId}/recipes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: AddRecipeResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to add recipe",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4042) {
+            throw new Error("Recipes are only available for Fertigator devices.");
+        }
+        if (result.errorCode === 4043) {
+            throw new Error(
+                result.errorMessage || "A recipe with this name already exists on this fertigator."
+            );
+        }
+        if (result.errorCode === 3306) {
+            throw new Error(result.errorMessage || "Selected fertilizer tank was not found.");
+        }
+        if (result.errorCode === 4044) {
+            throw new Error(result.errorMessage || "Selected fertilizer tank belongs to another device.");
+        }
+        if (result.errorCode === 4045) {
+            throw new Error(result.errorMessage || "Selected fertilizer tank is not an EC tank.");
+        }
+        if (result.errorCode === 4046) {
+            throw new Error(
+                result.errorMessage || "A pH step requires an Acid or Base tank on this fertigator."
+            );
+        }
+        if (result.errorCode === 4047) {
+            throw new Error(
+                result.errorMessage || "Maximum of 8 recipes per fertigator reached."
+            );
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check recipe details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device Manage permission or Admin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to add recipe");
+    }
+
+    return result.data;
+}
+
+export async function updateRecipe(
+    recipeId: number,
+    payload: RecipePayload
+): Promise<void> {
+    const response = await fetch(`/api/recipes/${recipeId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: RecipeActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update recipe",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3308) {
+            throw new Error("Recipe not found.");
+        }
+        if (result.errorCode === 4043) {
+            throw new Error(
+                result.errorMessage || "A recipe with this name already exists on this fertigator."
+            );
+        }
+        if (result.errorCode === 3306) {
+            throw new Error(result.errorMessage || "Selected fertilizer tank was not found.");
+        }
+        if (result.errorCode === 4044) {
+            throw new Error(result.errorMessage || "Selected fertilizer tank belongs to another device.");
+        }
+        if (result.errorCode === 4045) {
+            throw new Error(result.errorMessage || "Selected fertilizer tank is not an EC tank.");
+        }
+        if (result.errorCode === 4046) {
+            throw new Error(
+                result.errorMessage || "A pH step requires an Acid or Base tank on this fertigator."
+            );
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(result.errorMessage || "Validation failed. Please check recipe details.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device Manage permission or Admin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to update recipe");
+    }
+}
+
+export async function deleteRecipe(recipeId: number): Promise<void> {
+    const response = await fetch(`/api/recipes/${recipeId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+    });
+
+    const result: RecipeActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to delete recipe",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3308) {
+            throw new Error("Recipe not found.");
+        }
+        if (result.errorCode === 4057) {
+            throw new Error(
+                result.errorMessage ||
+                    "Recipe is currently used by fertigation schedules. Change or delete them first."
+            );
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device Manage permission or Admin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to delete recipe");
+    }
+}
+
+export async function getFertigationSchedules(
+    feedId: number
+): Promise<FertigationSchedule[]> {
+    const response = await fetch(`/api/feeds/${feedId}/schedules`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+    });
+
+    const result: FertigationSchedulesApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch fertigation schedules",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3307) {
+            throw new Error("Feed not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertigation schedules");
+    }
+
+    return result.data;
+}
+
+function mapFertigationScheduleMutationError(
+    errorCode: number,
+    errorMessage: string | null,
+    status: number,
+    fallback: string
+): Error {
+    if (errorCode === 3307) {
+        return new Error("Feed not found.");
+    }
+    if (errorCode === 3309) {
+        return new Error("Fertigation schedule not found.");
+    }
+    if (errorCode === 3308) {
+        return new Error("Selected recipe was not found.");
+    }
+    if (errorCode === 4051) {
+        return new Error("Selected recipe does not belong to this fertigator.");
+    }
+    if (errorCode === 4052) {
+        return new Error(
+            errorMessage || "This feed has no capacity set. Please set a capacity on the feed first."
+        );
+    }
+    if (errorCode === 4053) {
+        return new Error(
+            errorMessage || "Fill level is out of the feed's valid range."
+        );
+    }
+    if (errorCode === 4054) {
+        return new Error(
+            errorMessage || "A schedule with this name already exists on this feed."
+        );
+    }
+    if (errorCode === 4055) {
+        return new Error(
+            errorMessage || "Maximum of 8 schedules per feed reached."
+        );
+    }
+    if (errorCode === 1000) {
+        return new Error(errorMessage || "Validation failed. Please check schedule details.");
+    }
+    if (errorCode === 2002 || status === 403) {
+        return new Error("Forbidden. Device Manage permission or Admin role required.");
+    }
+    return new Error(errorMessage || fallback);
+}
+
+export async function addFertigationSchedule(
+    feedId: number,
+    payload: FertigationSchedulePayload
+): Promise<{ id: number }> {
+    const response = await fetch(`/api/feeds/${feedId}/schedules`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: AddFertigationScheduleResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to add fertigation schedule",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        throw mapFertigationScheduleMutationError(
+            result.errorCode,
+            result.errorMessage,
+            response.status,
+            "Unable to add fertigation schedule"
+        );
+    }
+
+    return result.data;
+}
+
+export async function updateFertigationSchedule(
+    scheduleId: number,
+    payload: FertigationSchedulePayload
+): Promise<void> {
+    const response = await fetch(`/api/feed-schedules/${scheduleId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: FertigationScheduleActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update fertigation schedule",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        throw mapFertigationScheduleMutationError(
+            result.errorCode,
+            result.errorMessage,
+            response.status,
+            "Unable to update fertigation schedule"
+        );
+    }
+}
+
+export async function deleteFertigationSchedule(scheduleId: number): Promise<void> {
+    const response = await fetch(`/api/feed-schedules/${scheduleId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+    });
+
+    const result: FertigationScheduleActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to delete fertigation schedule",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3309) {
+            throw new Error("Fertigation schedule not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device Manage permission or Admin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to delete fertigation schedule");
+    }
+}
+
+export async function updateFeedSetLevel(
+    feedId: number,
+    payload: UpdateFeedSetLevelPayload
+): Promise<void> {
+    const response = await fetch(`/api/feeds/${feedId}/set-level`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const result: FeedActionApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to update feed set level",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3307) {
+            throw new Error("Feed not found.");
+        }
+        if (result.errorCode === 4066) {
+            throw new Error(
+                result.errorMessage || "Outlets do not support a set level."
+            );
+        }
+        if (result.errorCode === 4053) {
+            throw new Error(
+                result.errorMessage || "Set level is out of the feed's valid range."
+            );
+        }
+        if (result.errorCode === 1000) {
+            throw new Error(
+                result.errorMessage || "Validation failed. Set level must be a whole number."
+            );
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device Manage permission or Admin role required.");
+        }
+        throw new Error(result.errorMessage || "Unable to update feed set level");
+    }
 }
 
 
