@@ -6,7 +6,6 @@ import {
     ChevronRight,
     Calendar,
     ChevronDown,
-    Loader2,
     AlertCircle,
     RotateCcw,
     Clock,
@@ -29,6 +28,7 @@ import {
     getActuatorStateHistory,
     getDeviceById,
 } from "../services/device-service";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ActuatorHistoryViewProps {
     actuatorId: number;
@@ -443,112 +443,114 @@ export default function ActuatorHistoryView({
     }, [historyData]);
 
     return (
-        <div className="space-y-6 max-w-6xl mx-auto pb-12">
-            {/* Breadcrumb matching screenshot: Farms > Farm Name > Device Name > Actuator history */}
-            <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
+        <div className="space-y-5 sm:space-y-6">
+            {/* Breadcrumb matching device-detail-view */}
+            <div className="flex items-center gap-2 text-xs text-[var(--text-hint)] flex-wrap">
                 <Link
                     href="/farm"
-                    className="hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition font-medium"
+                    className="hover:text-[var(--text-heading)] transition font-medium"
                 >
                     Farms
                 </Link>
-                <ChevronRight size={13} className="text-gray-400 shrink-0" />
+                <ChevronRight size={13} className="text-[var(--text-hint)] shrink-0" />
                 {farmId ? (
                     <Link
                         href={`/farm/${farmId}`}
-                        className="hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition font-medium"
+                        className="hover:text-[var(--text-heading)] transition font-medium"
                     >
                         {displayFarmName}
                     </Link>
                 ) : (
                     <span>{displayFarmName}</span>
                 )}
-                <ChevronRight size={13} className="text-gray-400 shrink-0" />
+                <ChevronRight size={13} className="text-[var(--text-hint)] shrink-0" />
                 {initialDeviceId ? (
                     <Link
                         href={`/devices/${initialDeviceId}`}
-                        className="hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition font-medium"
+                        className="hover:text-[var(--text-heading)] transition font-medium"
                     >
                         {displayDeviceName}
                     </Link>
                 ) : (
                     <span>{displayDeviceName}</span>
                 )}
-                <ChevronRight size={13} className="text-gray-400 shrink-0" />
-                <span className="text-gray-800 dark:text-gray-200 font-semibold">
+                <ChevronRight size={13} className="text-[var(--text-hint)] shrink-0" />
+                <span className="text-[var(--foreground)] font-semibold">
                     Actuator history
                 </span>
             </div>
 
             {/* Page Title & Subtitle */}
-            <div className="space-y-1">
-                <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">
-                    {displayActuatorName}
-                </h1>
-                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
-                    How it was set up to work on {displayDeviceName}, and who changed what.
-                </p>
-            </div>
+            <div className="rounded-xl border border-[var(--card-border)] p-5 bg-[var(--surface)] shadow-[var(--shadow-card)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] truncate">
+                        {displayActuatorName}
+                    </h1>
+                    <p className="text-xs sm:text-sm text-[var(--text-hint)]">
+                        How it was set up to work on {displayDeviceName}, and who changed what.
+                    </p>
+                </div>
 
-            {/* Filter Bar matching screenshot: Preset dropdown pill + From date + To date */}
-            <div className="flex items-center gap-3 flex-wrap">
-                {/* Preset dropdown */}
-                <div className="relative">
-                    <select
-                        value={preset}
-                        onChange={(e) => handlePresetChange(e.target.value as PresetRange)}
-                        className="appearance-none pl-4 pr-9 py-2 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#121214] text-xs font-medium text-gray-700 dark:text-gray-200 shadow-2xs hover:border-[#004C4B] dark:hover:border-[#00E5A3] focus:outline-none cursor-pointer"
+                {/* Filter Bar: Preset dropdown + From date + To date + Refresh */}
+                <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                    {/* Preset dropdown */}
+                    <div className="relative">
+                        <select
+                            value={preset}
+                            onChange={(e) => handlePresetChange(e.target.value as PresetRange)}
+                            className="appearance-none h-9 pl-3.5 pr-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--foreground)] hover:border-[var(--color-primary)] dark:hover:border-[var(--color-accent-mint)] focus:outline-none cursor-pointer"
+                        >
+                            {PRESET_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </option>
+                            ))}
+                        </select>
+                        <ChevronDown
+                            size={14}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-hint)]"
+                        />
+                    </div>
+
+                    {/* From Date */}
+                    <div className="flex items-center gap-2 h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs">
+                        <span className="text-[var(--text-hint)] font-medium">From</span>
+                        <input
+                            type="date"
+                            value={fromDate}
+                            onChange={(e) => {
+                                setPreset("custom");
+                                setFromDate(e.target.value);
+                            }}
+                            className="bg-transparent text-[var(--foreground)] font-medium focus:outline-none cursor-pointer text-xs"
+                        />
+                    </div>
+
+                    {/* To Date */}
+                    <div className="flex items-center gap-2 h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs">
+                        <span className="text-[var(--text-hint)] font-medium">To</span>
+                        <input
+                            type="date"
+                            value={toDate}
+                            onChange={(e) => {
+                                setPreset("custom");
+                                setToDate(e.target.value);
+                            }}
+                            className="bg-transparent text-[var(--foreground)] font-medium focus:outline-none cursor-pointer text-xs"
+                        />
+                    </div>
+
+                    {/* Refresh */}
+                    <button
+                        type="button"
+                        onClick={loadData}
+                        disabled={loading}
+                        className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-hint)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                        title="Reload data"
                     >
-                        {PRESET_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </option>
-                        ))}
-                    </select>
-                    <ChevronDown
-                        size={14}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400"
-                    />
+                        <RotateCcw size={14} className={loading ? "animate-spin" : ""} />
+                    </button>
                 </div>
-
-                {/* From Date Pill */}
-                <div className="flex items-center gap-2 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#121214] px-4 py-1.5 shadow-2xs text-xs">
-                    <span className="text-gray-400 font-medium">From</span>
-                    <input
-                        type="date"
-                        value={fromDate}
-                        onChange={(e) => {
-                            setPreset("custom");
-                            setFromDate(e.target.value);
-                        }}
-                        className="bg-transparent text-gray-800 dark:text-gray-100 font-semibold focus:outline-none cursor-pointer text-xs"
-                    />
-                </div>
-
-                {/* To Date Pill */}
-                <div className="flex items-center gap-2 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#121214] px-4 py-1.5 shadow-2xs text-xs">
-                    <span className="text-gray-400 font-medium">To</span>
-                    <input
-                        type="date"
-                        value={toDate}
-                        onChange={(e) => {
-                            setPreset("custom");
-                            setToDate(e.target.value);
-                        }}
-                        className="bg-transparent text-gray-800 dark:text-gray-100 font-semibold focus:outline-none cursor-pointer text-xs"
-                    />
-                </div>
-
-                {/* Refresh */}
-                <button
-                    type="button"
-                    onClick={loadData}
-                    disabled={loading}
-                    className="p-2 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#121214] text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition cursor-pointer shadow-2xs"
-                    title="Reload data"
-                >
-                    <RotateCcw size={14} className={loading ? "animate-spin" : ""} />
-                </button>
             </div>
 
             {/* Error Banner */}
@@ -559,19 +561,19 @@ export default function ActuatorHistoryView({
                 </div>
             )}
 
-            {/* Card 1: On/Off state matching screenshot */}
-            <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#121214] p-6 shadow-xs space-y-4">
-                <div>
-                    <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
+            {/* Card 1: On/Off state */}
+            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] space-y-4">
+                <div className="pb-3 border-b border-[var(--border)]">
+                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                         On/Off state
                     </h2>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    <p className="text-xs sm:text-sm text-[var(--text-hint)] mt-0.5">
                         When the relay was on or off, as the device reported it.
                     </p>
                 </div>
 
                 {/* Metric: On for X in this period */}
-                <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                <div className="text-sm font-semibold text-[var(--foreground)]">
                     On for {timelineData.totalOnStr}
                 </div>
 
@@ -624,21 +626,28 @@ export default function ActuatorHistoryView({
                 </div>
             </div>
 
-            {/* Card 2: History matching screenshot */}
-            <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#121214] p-6 shadow-xs space-y-5">
-                <div>
-                    <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
+            {/* Card 2: History */}
+            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] space-y-5">
+                <div className="pb-3 border-b border-[var(--border)]">
+                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                         History
                     </h2>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    <p className="text-xs sm:text-sm text-[var(--text-hint)] mt-0.5">
                         Each mode it was put in and by whom, with the rules or schedules that ran then, and the overrides. Oldest first.
                     </p>
                 </div>
 
                 {loading ? (
-                    <div className="flex items-center justify-center py-16 gap-2 text-gray-400">
-                        <Loader2 size={22} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
-                        <span className="text-xs">Loading actuator history logs…</span>
+                    <div className="space-y-4 divide-y divide-[var(--border)]">
+                        {Array.from({ length: 4 }).map((_, idx) => (
+                            <div key={idx} className="pt-3.5 first:pt-0 space-y-2">
+                                <div className="flex items-center justify-between gap-3">
+                                    <Skeleton className="h-4 w-48" />
+                                    <Skeleton className="h-3.5 w-28" />
+                                </div>
+                                <Skeleton className="h-3.5 w-72 max-w-full" />
+                            </div>
+                        ))}
                     </div>
                 ) : historyItems.length === 0 ? (
                     <div className="text-center py-12 text-gray-400 space-y-1">
@@ -647,14 +656,14 @@ export default function ActuatorHistoryView({
                     </div>
                 ) : (
                     /* Chronological Items */
-                    <div className="space-y-4 divide-y divide-gray-100 dark:divide-gray-800/60">
+                    <div className="space-y-4 divide-y divide-[var(--border)]">
                         {historyItems.map((item) => (
                             <div key={item.id} className="pt-3.5 first:pt-0 space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap text-sm text-gray-800 dark:text-gray-200">
-                                    <span className="font-medium text-gray-800 dark:text-gray-200">{item.title}</span>
+                                <div className="flex items-center gap-2 flex-wrap text-sm text-[var(--foreground)]">
+                                    <span className="font-medium text-[var(--foreground)]">{item.title}</span>
 
                                     {/* Mode / Target Badge */}
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#18181B] text-gray-700 dark:text-gray-200 shadow-2xs font-medium">
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] font-medium">
                                         <span
                                             className={`h-1.5 w-1.5 rounded-full ${item.badge.type === "on"
                                                 ? "bg-emerald-500"

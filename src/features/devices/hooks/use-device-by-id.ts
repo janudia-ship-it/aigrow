@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getDeviceById, getAdminDeviceSetup } from "../services/device-service";
 import type { DeviceDetails, AdminDeviceDetails } from "../types/device";
 
@@ -8,43 +9,26 @@ export function useDeviceById(
     deviceId: number | null,
     isAdmin: boolean = false
 ) {
-    const [device, setDevice] = useState<DeviceDetails | AdminDeviceDetails | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const isValidId = deviceId !== null && !isNaN(deviceId) && deviceId > 0;
 
-    const fetchDevice = useCallback(async () => {
-        if (deviceId === null || isNaN(deviceId) || deviceId <= 0) {
-            setDevice(null);
-            setError(null);
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            setError(null);
-            const data = isAdmin
-                ? await getAdminDeviceSetup(deviceId)
-                : await getDeviceById(deviceId);
-            setDevice(data);
-        } catch (err) {
-            setError(
-                err instanceof Error ? err.message : "Failed to load device details"
-            );
-            setDevice(null);
-        } finally {
-            setLoading(false);
-        }
-    }, [deviceId, isAdmin]);
-
-    useEffect(() => {
-        fetchDevice();
-    }, [fetchDevice]);
+    const {
+        data: device = null as DeviceDetails | AdminDeviceDetails | null,
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.devices.detail(deviceId, isAdmin),
+        queryFn: () =>
+            isAdmin
+                ? getAdminDeviceSetup(deviceId as number)
+                : getDeviceById(deviceId as number),
+        enabled: isValidId,
+    });
 
     return {
         device,
         loading,
-        error,
-        refetch: fetchDevice,
+        error: error instanceof Error ? error.message : null,
+        refetch,
     };
 }

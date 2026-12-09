@@ -127,28 +127,30 @@ export default function ActuatorSchedulesModal({
         return () => document.removeEventListener("click", handleClickOutside);
     }, [activeMenuScheduleId]);
 
+    const actuatorId = actuator?.id;
+
     const loadSchedules = useCallback(async () => {
-        if (!actuator) return;
+        if (!actuatorId) return;
         setLoading(true);
         setError(null);
         try {
-            const data = await getActuatorSchedules(actuator.id);
+            const data = await getActuatorSchedules(actuatorId);
             setSchedules(data);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : "Failed to load schedules");
         } finally {
             setLoading(false);
         }
-    }, [actuator]);
+    }, [actuatorId]);
 
     useEffect(() => {
-        if (isOpen && actuator) {
+        if (isOpen && actuatorId) {
             setView("list");
             setEditingScheduleId(null);
             setDeletingScheduleId(null);
             loadSchedules();
         }
-    }, [isOpen, actuator, loadSchedules]);
+    }, [isOpen, actuatorId, loadSchedules]);
 
     if (!isOpen || !actuator) return null;
 
@@ -317,6 +319,7 @@ export default function ActuatorSchedulesModal({
     const handleQuickToggleEnabled = async (schedule: ActuatorSchedule) => {
         if (!canManage) return;
         setActionLoading(true);
+        setError(null);
         try {
             await updateActuatorSchedule(actuator.id, schedule.id, {
                 name: schedule.name,

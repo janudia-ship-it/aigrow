@@ -17,16 +17,8 @@ export default async function DashboardLayout({
   const currentUser = user;
 
   return (
-    <div className="relative h-screen h-[100dvh] overflow-hidden bg-cover bg-center bg-no-repeat bg-fixed dark:bg-[var(--background)]">
+    <div className="h-screen h-[100dvh] overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
       <SessionGuard />
-      {/* Background Image - scaled down and translucent on mobile */}
-      <img
-        src="/Images/bg.png"
-        alt=""
-        className="pointer-events-none absolute bottom-0 right-0 h-auto w-[220px] sm:w-[320px] md:w-[400px] object-contain opacity-50 sm:opacity-80 md:opacity-100"
-      />
-      {/* Background Overlay */}
-      <div className="absolute inset-0" />
 
       {/* Responsive Dashboard Shell (Header + Mobile Drawer / Desktop Sidebar + Content) */}
       <DashboardShell user={currentUser}>

@@ -1,31 +1,25 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getActuatorTypes } from "../services/device-service";
 import type { ActuatorType } from "../types/device";
 
 export function useActuatorTypes(actuatorType?: string) {
-    const [actuatorTypes, setActuatorTypes] = useState<ActuatorType[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
-
-    const fetchTypes = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
+    const {
+        data: actuatorTypes = [] as ActuatorType[],
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.devices.actuatorTypes(actuatorType),
+        queryFn: async () => {
             const data = await getActuatorTypes(actuatorType);
-            setActuatorTypes(Array.isArray(data) ? data : []);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to load actuator types");
-            setActuatorTypes([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [actuatorType]);
-
-    useEffect(() => {
-        fetchTypes();
-    }, [fetchTypes]);
+            return Array.isArray(data) ? data : [];
+        },
+        staleTime: 10 * 60 * 1000,
+    });
 
     // Map by lower-cased actuatorType for fast, case-insensitive lookups
     const typeMap = useMemo(() => {
@@ -49,8 +43,8 @@ export function useActuatorTypes(actuatorType?: string) {
     return {
         actuatorTypes,
         loading,
-        error,
-        refetch: fetchTypes,
+        error: error instanceof Error ? error.message : null,
+        refetch,
         getActuatorType,
     };
 }

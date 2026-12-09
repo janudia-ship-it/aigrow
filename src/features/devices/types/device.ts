@@ -321,15 +321,19 @@ export interface SetActuatorOverrideResponse {
 
 export interface RuleCondition {
     id: number;
-    sensorId: number;
-    operator: string;
-    threshold: number;
+    sensorId: number | null;
+    operator: string | null;
+    threshold: number | null;
+    actuatorId?: number | null;
+    state?: string | null;
 }
 
 export interface RuleConditionInput {
-    sensorId: number;
-    operator: string;
-    threshold: number;
+    sensorId?: number | null;
+    operator?: string | null;
+    threshold?: number | null;
+    actuatorId?: number | null;
+    state?: string | null;
 }
 
 export interface ActuatorRule {
@@ -337,6 +341,7 @@ export interface ActuatorRule {
     name: string;
     matchType: "All" | "Any" | string;
     targetState: boolean;
+    delaySeconds?: number;
     isEnabled: boolean;
     conditions: RuleCondition[];
 }
@@ -345,6 +350,7 @@ export interface CreateActuatorRulePayload {
     name: string;
     matchType: "All" | "Any" | string;
     targetState: boolean;
+    delaySeconds?: number;
     isEnabled: boolean;
     conditions: RuleConditionInput[];
 }
@@ -353,6 +359,7 @@ export interface UpdateActuatorRulePayload {
     name: string;
     matchType: "All" | "Any" | string;
     targetState: boolean;
+    delaySeconds?: number;
     isEnabled: boolean;
     conditions: RuleConditionInput[];
 }
@@ -365,6 +372,20 @@ export interface RuleSensor {
     deviceId: number;
     deviceName: string;
     isOwnDevice: boolean;
+}
+
+export interface RuleActuator {
+    id: number;
+    name: string;
+    actuatorType: string;
+    deviceId: number;
+    deviceName: string;
+    isOwnDevice: boolean;
+}
+
+export interface RuleOptions {
+    sensors: RuleSensor[];
+    actuators: RuleActuator[];
 }
 
 export interface ActuatorRulesApiResponse {
@@ -389,6 +410,14 @@ export interface RuleSensorsApiResponse {
     success: boolean;
     message: string | null;
     data: RuleSensor[] | null;
+}
+
+export interface RuleOptionsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: RuleOptions | null;
 }
 
 export interface ActuatorSchedule {
@@ -953,6 +982,145 @@ export interface FertigationScheduleActionApiResponse {
 
 export interface UpdateFeedSetLevelPayload {
     setLevelLitres: number | null;
+}
+
+export interface FertigationCycleFeed {
+    id: number;
+    feedType: string | null;
+    area: ServedArea | null;
+    isDeleted: boolean;
+}
+
+export interface FertigationCycleRef {
+    id: number;
+    name: string;
+}
+
+export interface FertigationCycleValues {
+    ec: number | null;
+    ph: number | null;
+    levelLitres: number | null;
+}
+
+export interface FertigationCycleUser {
+    id: number;
+    name: string;
+}
+
+export interface FertigationCycleSummary {
+    id: number;
+    recipe: FertigationCycleRef | null;
+    schedule: FertigationCycleRef | null;
+    trigger: "Schedule" | "App" | "Display" | string;
+    startedBy: FertigationCycleUser | null;
+    mode:
+        | "Fertigate"
+        | "FertigateWithDrain"
+        | "Freshwater"
+        | "FreshwaterWithDrain"
+        | "Drain"
+        | string;
+    start: FertigationCycleValues;
+    end: FertigationCycleValues;
+    setLevelLitres: number | null;
+    completed: boolean;
+    stoppedReason: string | null;
+}
+
+export interface FertigatorTimelineIrrigation {
+    actuatorId: number;
+    actuatorName: string;
+    deviceId: number;
+    deviceName: string;
+    isDeleted: boolean;
+    areas: ServedArea[];
+}
+
+export interface FertigatorTimelineItem {
+    type: "Cycle" | "Irrigation" | string;
+    startedAt: string;
+    endedAt: string | null;
+    feed: FertigationCycleFeed;
+    cycle: FertigationCycleSummary | null;
+    irrigation: FertigatorTimelineIrrigation | null;
+}
+
+export interface PagedFertigatorTimeline {
+    items: FertigatorTimelineItem[];
+    page: number;
+    pageSize: number;
+    totalCount: number;
+    totalPages: number;
+}
+
+export interface FertigatorTimelineApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: PagedFertigatorTimeline | null;
+}
+
+export interface GetFertigatorTimelineParams {
+    from: string;
+    to: string;
+    feedId?: number;
+    page?: number;
+    pageSize?: number;
+}
+
+export interface FertigationCycleSchedule {
+    id: number;
+    name: string;
+    cronExpression: string;
+    fillLevelLitres: number;
+    startWithDrain: boolean;
+}
+
+export interface FertigationCycleDetails {
+    id: number;
+    feed: FertigationCycleFeed;
+    recipe: FertigationRecipe | null;
+    schedule: FertigationCycleSchedule | null;
+    trigger: "Schedule" | "App" | "Display" | string;
+    startedBy: FertigationCycleUser | null;
+    mode: string;
+    startedAt: string;
+    endedAt: string;
+    start: FertigationCycleValues;
+    end: FertigationCycleValues;
+    setLevelLitres: number | null;
+    completed: boolean;
+    stoppedReason: string | null;
+}
+
+export interface FertigationCycleDetailsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigationCycleDetails | null;
+}
+
+export interface FertigationCyclePoint {
+    time: string;
+    value: number | null;
+}
+
+export interface FertigationCycleSeries {
+    role: "Ec" | "Ph" | "FeedLevel" | "MixLevel" | string;
+    sensorId: number;
+    unit: string | null;
+    resolution: "raw" | "1m" | string;
+    points: FertigationCyclePoint[];
+}
+
+export interface FertigationCycleReadingsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: FertigationCycleSeries[] | null;
 }
 
 

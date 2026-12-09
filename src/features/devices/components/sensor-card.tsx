@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
     Pencil,
-    BarChart2,
     MoreVertical,
     MapPin,
     Sliders,
@@ -40,7 +40,6 @@ export default function SensorCard({
     onUpdateCalibration,
     onDelete,
 }: SensorCardProps) {
-    const router = useRouter();
     const pathname = usePathname();
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -84,161 +83,149 @@ export default function SensorCard({
     }, [menuOpen]);
 
     // Navigate to dedicated sensor details/readings page (preserving All Devices sidebar context)
-    const handleCardClick = () => {
-        const basePrefix = pathname?.startsWith("/all-devices")
-            ? "/all-devices"
-            : "/devices";
-        if (deviceId) {
-            router.push(`${basePrefix}/${deviceId}/sensors/${sensor.id}`);
-        } else {
-            router.push(`/sensors/${sensor.id}`);
-        }
-    };
+    const basePrefix = pathname?.startsWith("/all-devices")
+        ? "/all-devices"
+        : "/devices";
+    const sensorHref = deviceId
+        ? `${basePrefix}/${deviceId}/sensors/${sensor.id}`
+        : `/sensors/${sensor.id}`;
+
+    const actionControl = isAdmin ? (
+        <div className="relative" ref={menuRef}>
+            <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label={`Options for ${sensor.name}`}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-hint)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] cursor-pointer transition-colors"
+            >
+                <MoreVertical size={15} />
+            </button>
+
+            {menuOpen && (
+                <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1 w-52 rounded-xl bg-[var(--surface)] border border-[var(--card-border)] shadow-lg py-1.5 z-30"
+                >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            if (onUpdateSensor) {
+                                onUpdateSensor(sensor);
+                            } else {
+                                onRename(sensor);
+                            }
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors text-left cursor-pointer"
+                    >
+                        <Pencil size={12} />
+                        <span>Update Sensor</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            onUpdateArea?.(sensor);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors text-left cursor-pointer"
+                    >
+                        <MapPin size={12} />
+                        <span>Update Sensor Area</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            onUpdateCalibration?.(sensor);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors text-left cursor-pointer"
+                    >
+                        <Sliders size={12} />
+                        <span>Update Sensor Calibration</span>
+                    </button>
+                    <div className="my-1 border-t border-[var(--border)]" />
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            onDelete?.(sensor);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors text-left cursor-pointer"
+                    >
+                        <Trash2 size={12} />
+                        <span>Delete Sensor</span>
+                    </button>
+                </div>
+            )}
+        </div>
+    ) : canManage ? (
+        <button
+            type="button"
+            onClick={() => onRename(sensor)}
+            aria-label={`Rename ${sensor.name}`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-heading)] hover:bg-[var(--surface-muted)] cursor-pointer transition-colors"
+        >
+            <Pencil size={13} />
+        </button>
+    ) : null;
+
+    const readingText =
+        sensor.value !== null && sensor.value !== undefined
+            ? `${sensor.value} ${displayUnit}`
+            : "—";
 
     return (
-        <div
-            onClick={handleCardClick}
-            className="group relative rounded-xl border border-gray-200 dark:border-gray-800 bg-[#EEF4F1]/60 dark:bg-[#142623]/60 p-4 transition duration-200 hover:border-[#004C4B]/70 dark:hover:border-[#00E5A3]/70 hover:shadow-md cursor-pointer"
-        >
+        <article className="group relative flex flex-col justify-between rounded-xl border border-[var(--card-border)] bg-[var(--surface-muted)] p-4 transition-colors hover:border-[var(--color-primary)] dark:hover:border-[var(--color-accent-mint)]">
             {/* Header: Name + Actions */}
-            <div>
-                <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate group-hover:text-[#004C4B] dark:group-hover:text-[#00E5A3] transition">
-                        {sensor.name}
-                    </p>
-                    <div className="flex items-center gap-1 shrink-0">
-                        {/* Move to details indicator */}
-                        <span
-                            title="Click to view sensor telemetry and history"
-                            className="text-gray-400 group-hover:text-[#004C4B] dark:group-hover:text-[#00E5A3] transition flex items-center gap-1 p-1"
-                        >
-                            <BarChart2 size={14} />
-                            <ChevronRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
-                        </span>
-
-                        {isAdmin ? (
-                            <div className="relative" ref={menuRef}>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setMenuOpen((prev) => !prev);
-                                    }}
-                                    aria-label="Sensor options"
-                                    className="p-1 rounded-full text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-800 cursor-pointer transition"
-                                >
-                                    <MoreVertical size={14} />
-                                </button>
-
-                                {menuOpen && (
-                                    <div
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="absolute right-0 top-full mt-1 w-52 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
-                                    >
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                if (onUpdateSensor) {
-                                                    onUpdateSensor(sensor);
-                                                } else {
-                                                    onRename(sensor);
-                                                }
-                                            }}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
-                                        >
-                                            <Pencil size={12} />
-                                            <span>Update Sensor</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                onUpdateArea?.(sensor);
-                                            }}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
-                                        >
-                                            <MapPin size={12} />
-                                            <span>Update Sensor Area</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                onUpdateCalibration?.(sensor);
-                                            }}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
-                                        >
-                                            <Sliders size={12} />
-                                            <span>Update Sensor Calibration</span>
-                                        </button>
-                                        <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                onDelete?.(sensor);
-                                            }}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
-                                        >
-                                            <Trash2 size={12} />
-                                            <span>Delete Sensor</span>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        ) : canManage ? (
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onRename(sensor);
-                                }}
-                                aria-label="Rename sensor"
-                                className="text-[11px] font-medium text-[#004C4B] dark:text-[#00E5A3] hover:underline p-1 cursor-pointer rounded hover:bg-gray-200/50 dark:hover:bg-gray-800"
-                            >
-                                <Pencil size={11} />
-                            </button>
-                        ) : null}
-                    </div>
-                </div>
-
-                {/* Sensor Type & Calibration Status */}
-                <div className="mt-1 flex items-center justify-between gap-2 flex-wrap">
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Sensor Type:{" "}
-                        <span className="font-medium text-gray-700 dark:text-gray-300">
-                            {displayName}
-                        </span>
-                        {displayUnit && (
-                            <span className="ml-1 text-gray-400 font-normal">
-                                ({displayUnit})
-                            </span>
-                        )}
-                    </p>
-                    {isAdmin && (
-                        <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${hasCalibration
-                                    ? "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]"
-                                    : "bg-gray-200/80 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-                                }`}
-                        >
-                            <Sliders size={10} />
-                            <span>Calibration: {hasCalibration ? "On" : "Off"}</span>
-                        </span>
-                    )}
+            <div className="flex items-start justify-between gap-2">
+                <Link
+                    href={sensorHref}
+                    className="min-w-0 flex-1 inline-flex items-center gap-1 text-sm font-semibold text-[var(--foreground)] hover:text-[var(--text-heading)] focus-visible:outline-none focus-visible:underline"
+                >
+                    <h3 className="truncate">{sensor.name}</h3>
+                    <ChevronRight
+                        size={14}
+                        className="shrink-0 text-[var(--text-hint)] group-hover:text-[var(--text-heading)]"
+                        aria-hidden="true"
+                    />
+                </Link>
+                <div className="shrink-0 -mt-1 -mr-1">
+                    {actionControl}
                 </div>
             </div>
 
-            {/* Current Reading */}
-            <div className="mt-3 pt-3 border-t border-gray-200/80 dark:border-gray-800/80 flex items-baseline justify-between">
-                <span className="text-xs text-gray-500 dark:text-gray-400">Current Reading</span>
-                <span className="text-lg font-bold text-gray-900 dark:text-gray-100 group-hover:text-[#004C4B] dark:group-hover:text-[#00E5A3] transition">
-                    {sensor.value !== null && sensor.value !== undefined
-                        ? `${sensor.value} ${displayUnit}`
-                        : "—"}
+            {/* Primary Focal Point: Live Reading */}
+            <Link
+                href={sensorHref}
+                className="my-3 block focus-visible:outline-none focus-visible:underline"
+            >
+                <p className="text-2xl font-mono font-semibold tracking-tight text-[var(--foreground)] group-hover:text-[var(--text-heading)] transition-colors tabular-nums">
+                    {readingText}
+                </p>
+            </Link>
+
+            {/* Footer Metadata: Type + Calibration */}
+            <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs text-[var(--text-hint)] truncate">
+                    {displayName}
                 </span>
+                {isAdmin && (
+                    <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wide ${hasCalibration
+                                ? "bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]"
+                                : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text-hint)]"
+                            }`}
+                    >
+                        Cal: {hasCalibration ? "On" : "Off"}
+                    </span>
+                )}
             </div>
-        </div>
+        </article>
     );
 }

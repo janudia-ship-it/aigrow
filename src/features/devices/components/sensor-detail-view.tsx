@@ -20,13 +20,30 @@ import {
 } from "lucide-react";
 import type { Sensor, SensorType, SensorReadings, SensorReadingPoint, DeviceDetails } from "../types/device";
 import { getSensorReadings, getDeviceById, getSensorTypes } from "../services/device-service";
+import DeviceBreadcrumb from "./device-breadcrumb";
+import { useDevicesBasePath } from "../hooks/use-devices-base-path";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface SensorDetailViewProps {
     sensorId: number;
     deviceId?: number;
 }
 
-type TimeRangeOption = "24h" | "7d" | "30d";
+type TimeRangeOption = "24h" | "7d" | "30d" | "custom";
+
+function toLocalDateInputValue(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function addDaysToDateInput(dateStr: string, days: number): string {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    dt.setDate(dt.getDate() + days);
+    return toLocalDateInputValue(dt);
+}
 
 function padZero(n: number): string {
     return String(n).padStart(2, "0");
@@ -71,12 +88,20 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
 
     const [device, setDevice] = useState<DeviceDetails | null>(null);
     const [sensorTypes, setSensorTypes] = useState<SensorType[]>([]);
+    const todayStr = useMemo(() => toLocalDateInputValue(new Date()), []);
     const [selectedRange, setSelectedRange] = useState<TimeRangeOption>("24h");
+    const [fromDate, setFromDate] = useState(() => addDaysToDateInput(todayStr, -1));
+    const [toDate, setToDate] = useState(todayStr);
     const [readingsData, setReadingsData] = useState<SensorReadings | null>(null);
     const [loadingReadings, setLoadingReadings] = useState(false);
     const [loadingDevice, setLoadingDevice] = useState(!!deviceId);
     const [error, setError] = useState<string | null>(null);
-    const [hoveredPoint, setHoveredPoint] = useState<SensorReadingPoint | null>(null);
+    const [hoveredCoord, setHoveredCoord] = useState<{
+        x: number;
+        y: number;
+        point: SensorReadingPoint;
+    } | null>(null);
+    const chartSvgRef = useRef<SVGSVGElement>(null);
 
     const cacheRef = useRef<Record<string, SensorReadings>>({});
 
@@ -88,7 +113,7 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
             .then((types) => {
                 if (isMounted) setSensorTypes(types);
             })
-            .catch(() => {});
+            .catch(() => { });
 
         if (deviceId) {
             setLoadingDevice(true);
@@ -123,10 +148,41 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
     const displayName = sensorTypeInfo?.displayName || currentSensor?.sensorType || "Sensor";
     const displayUnit = currentSensor?.unit || sensorTypeInfo?.unit || "";
 
+    const dateRangeError = useMemo(() => {
+        if (selectedRange !== "custom") return null;
+        if (!fromDate || !toDate) return "Both From and To dates are required.";
+        const fromMs = new Date(`${fromDate}T00:00:00`).getTime();
+        const toMs = new Date(`${addDaysToDateInput(toDate, 1)}T00:00:00`).getTime();
+        if (isNaN(fromMs) || isNaN(toMs)) return "Invalid date selection.";
+        if (toMs <= fromMs) return "To date must be on or after From date.";
+        return null;
+    }, [selectedRange, fromDate, toDate]);
+
+    const handleRangePreset = (range: TimeRangeOption) => {
+        setSelectedRange(range);
+        if (range === "24h") {
+            setToDate(todayStr);
+            setFromDate(addDaysToDateInput(todayStr, -1));
+        } else if (range === "7d") {
+            setToDate(todayStr);
+            setFromDate(addDaysToDateInput(todayStr, -6));
+        } else if (range === "30d") {
+            setToDate(todayStr);
+            setFromDate(addDaysToDateInput(todayStr, -29));
+        }
+    };
+
     // Fetch sensor readings
     const fetchReadings = useCallback(
         async (range: TimeRangeOption, force: boolean = false) => {
-            const cacheKey = `${sensorId}-${range}`;
+            if (range === "custom" && dateRangeError) {
+                return;
+            }
+
+            const cacheKey =
+                range === "custom"
+                    ? `${sensorId}-custom-${fromDate}-${toDate}`
+                    : `${sensorId}-${range}`;
             if (!force && cacheRef.current[cacheKey]) {
                 setReadingsData(cacheRef.current[cacheKey]);
                 setLoadingReadings(false);
@@ -138,18 +194,26 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
             setError(null);
 
             try {
-                const now = new Date();
-                let fromDate: Date;
-                if (range === "24h") {
-                    fromDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-                } else if (range === "7d") {
-                    fromDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                } else {
-                    fromDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-                }
+                let from: string;
+                let to: string;
 
-                const from = formatFarmLocalTime(fromDate);
-                const to = formatFarmLocalTime(now);
+                if (range === "custom") {
+                    from = `${fromDate}T00:00:00`;
+                    to = `${addDaysToDateInput(toDate, 1)}T00:00:00`;
+                } else {
+                    const now = new Date();
+                    let fromStart: Date;
+                    if (range === "24h") {
+                        fromStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+                    } else if (range === "7d") {
+                        fromStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+                    } else {
+                        fromStart = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+                    }
+
+                    from = formatFarmLocalTime(fromStart);
+                    to = formatFarmLocalTime(now);
+                }
 
                 const data = await getSensorReadings(sensorId, from, to);
                 cacheRef.current[cacheKey] = data;
@@ -160,12 +224,12 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 setLoadingReadings(false);
             }
         },
-        [sensorId]
+        [sensorId, fromDate, toDate, dateRangeError]
     );
 
     useEffect(() => {
         fetchReadings(selectedRange);
-    }, [selectedRange, fetchReadings]);
+    }, [selectedRange, fromDate, toDate, fetchReadings]);
 
     // Extract valid points & stats
     const { validPoints, minVal, maxVal, avgVal, latestPoint } = useMemo(() => {
@@ -214,25 +278,56 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
         };
     }, [readingsData]);
 
-    // Build SVG paths for the main chart
-    const { svgPaths, chartWidth, chartHeight, coordinates } = useMemo(() => {
-        const width = 800;
-        const height = 260;
-        const padding = { top: 20, bottom: 30, left: 20, right: 20 };
+    // Build SVG paths for the main chart (min-max band + average line + axis ticks)
+    const {
+        svgPaths,
+        chartWidth,
+        chartHeight,
+        chartPadding,
+        coordinates,
+        yTicks,
+        xTicks,
+    } = useMemo(() => {
+        const width = 820;
+        const height = 270;
+        const padding = { top: 16, bottom: 28, left: 46, right: 16 };
         const innerWidth = width - padding.left - padding.right;
         const innerHeight = height - padding.top - padding.bottom;
 
         const points = readingsData?.points || [];
         if (points.length < 2 || minVal === null || maxVal === null) {
-            return { svgPaths: [], chartWidth: width, chartHeight: height, coordinates: [] };
+            return {
+                svgPaths: [],
+                chartWidth: width,
+                chartHeight: height,
+                chartPadding: padding,
+                coordinates: [],
+                yTicks: [],
+                xTicks: [],
+            };
         }
 
         const effectiveMin = minVal === maxVal ? minVal - 1 : minVal;
         const effectiveMax = minVal === maxVal ? maxVal + 1 : maxVal;
         const range = effectiveMax - effectiveMin;
 
-        const segments: { x: number; y: number; point: SensorReadingPoint }[][] = [];
-        let currentSegment: { x: number; y: number; point: SensorReadingPoint }[] = [];
+        const yForValue = (v: number) =>
+            padding.top + innerHeight - ((v - effectiveMin) / range) * innerHeight;
+
+        const segments: {
+            x: number;
+            yAvg: number;
+            yMin: number;
+            yMax: number;
+            point: SensorReadingPoint;
+        }[][] = [];
+        let currentSegment: {
+            x: number;
+            yAvg: number;
+            yMin: number;
+            yMax: number;
+            point: SensorReadingPoint;
+        }[] = [];
         const allCoords: { x: number; y: number; point: SensorReadingPoint }[] = [];
 
         points.forEach((p, idx) => {
@@ -243,12 +338,15 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                     currentSegment = [];
                 }
             } else {
-                const val = p.avg ?? p.min ?? p.max ?? effectiveMin;
+                const avgV = p.avg ?? p.min ?? p.max ?? effectiveMin;
+                const minV = p.min ?? avgV;
+                const maxV = p.max ?? avgV;
                 const x = padding.left + (idx / (points.length - 1)) * innerWidth;
-                const y = padding.top + innerHeight - ((val - effectiveMin) / range) * innerHeight;
-                const coord = { x, y, point: p };
-                currentSegment.push(coord);
-                allCoords.push(coord);
+                const yAvg = yForValue(avgV);
+                const yMin = yForValue(minV);
+                const yMax = yForValue(maxV);
+                currentSegment.push({ x, yAvg, yMin, yMax, point: p });
+                allCoords.push({ x, y: yAvg, point: p });
             }
         });
 
@@ -258,130 +356,131 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
 
         const paths = segments.map((seg) => {
             if (seg.length === 1) {
+                const pt = seg[0];
                 return {
-                    lineD: `M ${seg[0].x} ${seg[0].y} m -3, 0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0`,
-                    areaD: "",
+                    lineD: `M ${pt.x.toFixed(1)} ${pt.yAvg.toFixed(1)} m -3, 0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0`,
+                    bandD: "",
                 };
             }
             const lineD = seg.reduce(
-                (acc, pt, i) => `${acc} ${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`,
+                (acc, pt, i) => `${acc} ${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.yAvg.toFixed(1)}`,
                 ""
             );
-            const firstPt = seg[0];
-            const lastPt = seg[seg.length - 1];
-            const bottomY = padding.top + innerHeight;
-            const areaD = `${lineD} L ${lastPt.x.toFixed(1)} ${bottomY} L ${firstPt.x.toFixed(1)} ${bottomY} Z`;
+            const topEdge = seg.reduce(
+                (acc, pt, i) => `${acc} ${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.yMax.toFixed(1)}`,
+                ""
+            );
+            const bottomEdge = [...seg]
+                .reverse()
+                .reduce(
+                    (acc, pt) => `${acc} L ${pt.x.toFixed(1)} ${pt.yMin.toFixed(1)}`,
+                    ""
+                );
+            const bandD = `${topEdge} ${bottomEdge} Z`;
 
-            return { lineD, areaD };
+            return { lineD, bandD };
         });
 
-        return { svgPaths: paths, chartWidth: width, chartHeight: height, coordinates: allCoords };
+        const yTickCount = 4;
+        const computedYTicks = Array.from({ length: yTickCount }, (_, i) => {
+            const ratio = i / (yTickCount - 1);
+            const val = effectiveMax - ratio * range;
+            return {
+                y: padding.top + ratio * innerHeight,
+                label: Number(val.toFixed(1)).toString(),
+            };
+        });
+
+        const xTickCount = Math.min(6, points.length);
+        const computedXTicks = Array.from({ length: xTickCount }, (_, i) => {
+            const idx = Math.round((i / Math.max(1, xTickCount - 1)) * (points.length - 1));
+            const pt = points[idx];
+            const x = padding.left + (idx / (points.length - 1)) * innerWidth;
+            return {
+                x,
+                label: pt?.time ? formatDisplayTime(pt.time) : "",
+            };
+        });
+
+        return {
+            svgPaths: paths,
+            chartWidth: width,
+            chartHeight: height,
+            chartPadding: padding,
+            coordinates: allCoords,
+            yTicks: computedYTicks,
+            xTicks: computedXTicks,
+        };
     }, [readingsData, minVal, maxVal]);
 
-    const pathname = usePathname();
-    const devicesBase = pathname?.startsWith("/all-devices") ? "/all-devices" : "/devices";
+    const handleChartMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+        if (!chartSvgRef.current || coordinates.length === 0) return;
+        const rect = chartSvgRef.current.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const relX = ((e.clientX - rect.left) / rect.width) * chartWidth;
+        let nearest = coordinates[0];
+        let bestDist = Math.abs(relX - nearest.x);
+        for (let i = 1; i < coordinates.length; i++) {
+            const d = Math.abs(relX - coordinates[i].x);
+            if (d < bestDist) {
+                bestDist = d;
+                nearest = coordinates[i];
+            }
+        }
+        setHoveredCoord(nearest);
+    };
+
+    const devicesBase = useDevicesBasePath();
     const backUrl = deviceId ? `${devicesBase}/${deviceId}` : devicesBase;
 
     return (
         <div className="space-y-6 pb-10">
-            {/* Top Bar: Back + Breadcrumb + Refresh Pill */}
+            {/* Top Bar: Breadcrumb + Refresh */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400 min-w-0">
-                    <button
-                        type="button"
-                        onClick={() => router.push(backUrl)}
-                        className="inline-flex items-center gap-1.5 font-semibold text-[#004C4B] dark:text-[#00E5A3] hover:opacity-80 transition cursor-pointer shrink-0"
-                    >
-                        <ArrowLeft size={15} />
-                        <span>Back</span>
-                    </button>
-                    {device?.assignment?.farmName && (
-                        <>
-                            <span className="text-gray-300 dark:text-gray-700">/</span>
-                            <span className="truncate max-w-[140px]">
-                                Farm: <span className="text-[#004C4B] dark:text-[#00E5A3] font-medium">{device.assignment.farmName}</span>
-                            </span>
-                        </>
-                    )}
-                    {device && (
-                        <>
-                            <span className="text-gray-300 dark:text-gray-700">/</span>
-                            <Link
-                                href={`${devicesBase}/${device.id}`}
-                                className="hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition truncate max-w-[140px]"
-                            >
-                                {device.name}
-                            </Link>
-                        </>
-                    )}
-                    <span className="text-gray-300 dark:text-gray-700">/</span>
-                    <span className="font-semibold text-gray-800 dark:text-gray-200 truncate">
-                        {currentSensor?.name || `Sensor #${sensorId}`}
-                    </span>
-                </div>
+                <DeviceBreadcrumb
+                    deviceId={device?.id}
+                    deviceName={device?.name}
+                    farmId={device?.assignment?.farmId}
+                    farmName={device?.assignment?.farmName}
+                    trail={[{ label: currentSensor?.name || `Sensor #${sensorId}` }]}
+                />
 
-                <div className="flex items-center gap-2 shrink-0">
-                    {/* Time Range Pill Selector */}
-                    <div className="inline-flex rounded-full bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-0.5 text-xs">
-                        {(["24h", "7d", "30d"] as TimeRangeOption[]).map((range) => (
-                            <button
-                                key={range}
-                                type="button"
-                                onClick={() => setSelectedRange(range)}
-                                className={`px-3 py-1 rounded-full font-medium transition cursor-pointer ${
-                                    selectedRange === range
-                                        ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A] font-semibold"
-                                        : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
-                                }`}
-                            >
-                                {range === "24h" ? "24h" : range === "7d" ? "7d" : "30d"}
-                            </button>
-                        ))}
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() => fetchReadings(selectedRange, true)}
-                        disabled={loadingReadings}
-                        aria-label="Refresh readings"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0D0D0D] px-4 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                    >
-                        <RefreshCw size={13} className={loadingReadings ? "animate-spin" : ""} />
-                        <span>Refresh</span>
-                    </button>
-                </div>
+                {/* <button
+                    type="button"
+                    onClick={() => fetchReadings(selectedRange, true)}
+                    disabled={loadingReadings}
+                    aria-label="Refresh sensor readings"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                    <RefreshCw size={14} className={loadingReadings ? "animate-spin" : ""} />
+                    <span>Refresh</span>
+                </button> */}
             </div>
 
             {/* Header Card matching Device Detail View */}
-            <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-5">
+            <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)] space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="flex items-center justify-center w-11 h-11 rounded-xl text-[#004C4B] dark:text-[#00E5A3] shrink-0">
-                            <Activity size={26} />
-                        </div>
-
-                        <div className="min-w-0">
-                            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate">
-                                {currentSensor?.name || `Sensor #${sensorId}`}
-                            </h1>
-                            <p className="text-xs text-gray-400 mt-0.5">
-                                Sensor ID: #{sensorId}
-                            </p>
-                        </div>
+                    <div className="min-w-0">
+                        <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] truncate">
+                            {currentSensor?.name || `Sensor #${sensorId}`}
+                        </h1>
+                        <p className="text-xs font-mono text-[var(--text-hint)] mt-0.5">
+                            Sensor ID: #{sensorId}
+                        </p>
                     </div>
 
-                    {/* Right Pill Badges */}
+                    {/* Right Badges */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]">
                             {displayName}
                         </span>
                         {displayUnit && (
-                            <span className="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-semibold bg-[#E8F2EF] dark:bg-[#142623] text-[#004C4B] dark:text-[#00E5A3]">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--color-badge-role-bg)] text-[var(--color-badge-role-text)] dark:bg-[var(--color-badge-role-bg-dark)] dark:text-[var(--color-badge-role-text-dark)]">
                                 {displayUnit}
                             </span>
                         )}
                         {readingsData?.resolution && (
-                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 uppercase">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-hint)] uppercase">
                                 {readingsData.resolution}
                             </span>
                         )}
@@ -389,35 +488,104 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 </div>
 
                 {/* 2-Column Info Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div className="rounded-xl bg-[#EEF4F1]/60 dark:bg-[#142623]/60 p-4 flex items-start gap-3">
-                        <MapPin size={16} className="text-[#004C4B] dark:text-[#00E5A3] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                            <p className="text-xs text-gray-500 dark:text-gray-400">Placement</p>
-                            <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 mt-0.5 truncate">
-                                {device ? `Device: ${device.name} (${device.deviceType})` : `Sensor #${sensorId}`}
-                            </p>
-                            <p className="text-xs text-gray-400 mt-0.5 truncate">
-                                {device?.assignment?.farmName ? `Farm: ${device.assignment.farmName}` : "Telemetry Sensor"}
-                            </p>
-                        </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                        <p className="text-xs text-[var(--text-hint)] font-medium">Placement</p>
+                        <p className="text-sm font-semibold text-[var(--foreground)] mt-1 truncate">
+                            {device ? `Device: ${device.name} (${device.deviceType})` : `Sensor #${sensorId}`}
+                        </p>
+                        <p className="text-xs text-[var(--text-hint)] mt-0.5 truncate">
+                            {device?.assignment?.farmName ? `Farm: ${device.assignment.farmName}` : "Telemetry Sensor"}
+                        </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#EEF4F1]/60 dark:bg-[#142623]/60 p-4 flex items-start gap-3">
-                        <Clock size={16} className="text-[#004C4B] dark:text-[#00E5A3] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                            <p className="text-xs text-gray-500 dark:text-gray-400">Latest Reading</p>
-                            <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 mt-0.5 truncate">
-                                {latestPoint ? formatFullDisplayDate(latestPoint.time) : "No recent data"}
-                            </p>
-                            <p className="text-xs text-gray-400 mt-0.5">
-                                {validPoints.length > 0
-                                    ? `${validPoints.length} telemetry points in last ${selectedRange}`
-                                    : "Waiting for sensor readings"}
-                            </p>
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                        <p className="text-xs text-[var(--text-hint)] font-medium">Latest Reading</p>
+                        <p className="text-sm font-mono font-semibold text-[var(--foreground)] mt-1 truncate">
+                            {latestPoint ? formatFullDisplayDate(latestPoint.time) : "No recent data"}
+                        </p>
+                        <p className="text-xs text-[var(--text-hint)] mt-0.5">
+                            {validPoints.length > 0
+                                ? `${validPoints.length} telemetry points in selected range`
+                                : "Waiting for sensor readings"}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            {/* Time Range & Calendar Filter Bar (before Current Reading card) */}
+            <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div
+                        role="group"
+                        aria-label="Time range presets"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1"
+                    >
+                        {(["24h", "7d", "30d", "custom"] as TimeRangeOption[]).map((range) => (
+                            <button
+                                key={range}
+                                type="button"
+                                aria-pressed={selectedRange === range}
+                                onClick={() => handleRangePreset(range)}
+                                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${selectedRange === range
+                                    ? "bg-[var(--color-primary)] text-white dark:bg-[var(--color-accent-mint)] dark:text-[#001A1A]"
+                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                    }`}
+                            >
+                                {range === "custom" ? "Custom" : range}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-end gap-2.5">
+                        <div className="w-full sm:w-44">
+                            <label
+                                htmlFor="sensor-filter-from"
+                                className="block text-xs font-medium text-[var(--text-hint)] mb-1"
+                            >
+                                From
+                            </label>
+                            <input
+                                id="sensor-filter-from"
+                                type="date"
+                                value={fromDate}
+                                onChange={(e) => {
+                                    setSelectedRange("custom");
+                                    setFromDate(e.target.value);
+                                }}
+                                className="w-full h-10 rounded-lg border border-[var(--input-border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors tabular-nums"
+                            />
+                        </div>
+                        <div className="w-full sm:w-44">
+                            <label
+                                htmlFor="sensor-filter-to"
+                                className="block text-xs font-medium text-[var(--text-hint)] mb-1"
+                            >
+                                To
+                            </label>
+                            <input
+                                id="sensor-filter-to"
+                                type="date"
+                                value={toDate}
+                                onChange={(e) => {
+                                    setSelectedRange("custom");
+                                    setToDate(e.target.value);
+                                }}
+                                className="w-full h-10 rounded-lg border border-[var(--input-border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors tabular-nums"
+                            />
                         </div>
                     </div>
                 </div>
+
+                {dateRangeError && (
+                    <div
+                        role="alert"
+                        className="rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 p-3 flex items-center gap-2 text-xs text-red-600 dark:text-red-400"
+                    >
+                        <AlertCircle size={15} className="shrink-0" />
+                        <span>{dateRangeError}</span>
+                    </div>
+                )}
             </div>
 
             {/* Error Message */}
@@ -444,8 +612,8 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                         {currentSensor?.value !== null && currentSensor?.value !== undefined
                             ? `${currentSensor.value} ${displayUnit}`
                             : latestPoint?.avg !== null && latestPoint?.avg !== undefined
-                            ? `${latestPoint.avg} ${displayUnit}`
-                            : "—"}
+                                ? `${latestPoint.avg} ${displayUnit}`
+                                : "—"}
                     </p>
                     <p className="text-[11px] text-gray-400 mt-1">
                         {latestPoint ? `Recorded: ${formatDisplayTime(latestPoint.time)}` : "Live telemetry"}
@@ -483,222 +651,212 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
             </div>
 
             {/* Main Trend Graph Card */}
-            <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-100 dark:border-gray-800">
-                    <div className="flex items-center gap-2">
-                        <TrendingUp size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                        <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
-                            Telemetry Trend Analysis
+            <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
+                <div className="pb-4 mb-4 border-b border-[var(--border)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
+                            Readings
                         </h2>
                         {readingsData?.resolution && (
-                            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#E8F2EF] dark:bg-[#142623] text-[#004C4B] dark:text-[#00E5A3]">
-                                {readingsData.resolution} Resolution
+                            <span className="text-[11px] font-medium uppercase px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-hint)]">
+                                {readingsData.resolution}
                             </span>
                         )}
                     </div>
-
-                    <div className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2">
-                        {hoveredPoint ? (
-                            <span className="font-semibold text-gray-900 dark:text-gray-100 px-2 py-1 rounded-lg bg-gray-100 dark:bg-[#1C1C1E]">
-                                {hoveredPoint.avg !== null ? `${hoveredPoint.avg} ${displayUnit}` : "Gap"} • {formatFullDisplayDate(hoveredPoint.time)}
-                            </span>
-                        ) : (
-                            <span>
-                                {readingsData ? `${readingsData.points.length} points plotted` : "Loading..."}
-                            </span>
-                        )}
-                    </div>
+                    <p className="text-xs sm:text-sm text-[var(--text-hint)] mt-1">
+                        The average of each period as a line, with the lowest and highest values as a band. Gaps mean no data.
+                    </p>
                 </div>
 
                 {/* Loading State */}
                 {loadingReadings && (
-                    <div className="py-24 flex flex-col items-center justify-center space-y-3">
-                        <RefreshCw size={28} className="text-[#004C4B] dark:text-[#00E5A3] animate-spin" />
-                        <p className="text-sm text-gray-500 dark:text-gray-400">Loading sensor telemetry...</p>
+                    <div className="py-6 space-y-4">
+                        <div className="flex items-end gap-3 h-56">
+                            <div className="flex flex-col justify-between h-full py-2">
+                                {Array.from({ length: 5 }).map((_, i) => (
+                                    <Skeleton key={i} className="h-3 w-8" />
+                                ))}
+                            </div>
+                            <Skeleton className="flex-1 h-full rounded-xl" />
+                        </div>
+                        <div className="flex items-center justify-between pl-11">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <Skeleton key={i} className="h-3 w-12" />
+                            ))}
+                        </div>
                     </div>
                 )}
 
-                {/* Graph View */}
+                {/* Empty State */}
                 {!loadingReadings && validPoints.length === 0 && (
-                    <div className="py-24 text-center text-sm text-gray-400 dark:text-gray-500">
+                    <div className="py-24 text-center text-sm text-[var(--text-hint)]">
                         No readings recorded for this sensor in the selected time range.
                     </div>
                 )}
 
+                {/* Graph View */}
                 {!loadingReadings && validPoints.length > 0 && (
-                    <div className="relative">
-                        <div className="h-64 sm:h-72 w-full">
-                            <svg
-                                viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-                                className="w-full h-full overflow-visible"
-                                preserveAspectRatio="none"
-                            >
-                                <defs>
-                                    <linearGradient id={`detail-gradient-${sensorId}`} x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stopColor="#00E5A3" stopOpacity="0.4" />
-                                        <stop offset="100%" stopColor="#00E5A3" stopOpacity="0.0" />
-                                    </linearGradient>
-                                </defs>
-
-                                {/* Background Grid Lines */}
-                                <line x1="20" y1="20" x2="780" y2="20" stroke="currentColor" className="text-gray-100 dark:text-gray-800/60" strokeDasharray="4 4" />
-                                <line x1="20" y1="125" x2="780" y2="125" stroke="currentColor" className="text-gray-100 dark:text-gray-800/60" strokeDasharray="4 4" />
-                                <line x1="20" y1="230" x2="780" y2="230" stroke="currentColor" className="text-gray-100 dark:text-gray-800/60" strokeDasharray="4 4" />
-
-                                {/* Draw Segment Paths */}
-                                {svgPaths.map((p, i) => (
-                                    <g key={i}>
-                                        {p.areaD && (
-                                            <path
-                                                d={p.areaD}
-                                                fill={`url(#detail-gradient-${sensorId})`}
+                    <div className="space-y-4">
+                        <div className="relative">
+                            <div className="h-64 sm:h-72 w-full">
+                                <svg
+                                    ref={chartSvgRef}
+                                    viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                                    onMouseMove={handleChartMouseMove}
+                                    onMouseLeave={() => setHoveredCoord(null)}
+                                    className="w-full h-full overflow-visible cursor-crosshair"
+                                    preserveAspectRatio="none"
+                                >
+                                    {/* Horizontal Grid Lines & Y-Axis Labels */}
+                                    {yTicks.map((tick, idx) => (
+                                        <g key={idx}>
+                                            <line
+                                                x1={chartPadding.left}
+                                                y1={tick.y}
+                                                x2={chartWidth - chartPadding.right}
+                                                y2={tick.y}
+                                                stroke="currentColor"
+                                                className="text-[var(--border)]"
+                                                strokeWidth="1"
                                             />
-                                        )}
-                                        <path
-                                            d={p.lineD}
-                                            fill="none"
-                                            stroke="#00A876"
-                                            strokeWidth="2.5"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            className="dark:stroke-[#00E5A3]"
-                                        />
-                                    </g>
-                                ))}
+                                            <text
+                                                x={chartPadding.left - 8}
+                                                y={tick.y + 4}
+                                                textAnchor="end"
+                                                className="fill-[var(--text-hint)] text-[11px] font-mono"
+                                            >
+                                                {tick.label}
+                                            </text>
+                                        </g>
+                                    ))}
 
-                                {/* Interactive Hover Point Markers */}
-                                {coordinates.map((coord, idx) => (
-                                    <circle
-                                        key={idx}
-                                        cx={coord.x}
-                                        cy={coord.y}
-                                        r={hoveredPoint?.time === coord.point.time ? 5 : 2}
-                                        className={`transition-all ${
-                                            hoveredPoint?.time === coord.point.time
-                                                ? "fill-[#004C4B] dark:fill-[#00E5A3] stroke-white dark:stroke-[#0D0D0D] stroke-2"
-                                                : "fill-transparent hover:fill-[#00A876]"
-                                        }`}
-                                        onMouseEnter={() => setHoveredPoint(coord.point)}
-                                    />
-                                ))}
-                            </svg>
-                        </div>
+                                    {/* X-Axis Labels */}
+                                    {xTicks.map((tick, idx) => (
+                                        <text
+                                            key={idx}
+                                            x={tick.x}
+                                            y={chartHeight - 6}
+                                            textAnchor={
+                                                idx === 0
+                                                    ? "start"
+                                                    : idx === xTicks.length - 1
+                                                        ? "end"
+                                                        : "middle"
+                                            }
+                                            className="fill-[var(--text-hint)] text-[11px] font-mono"
+                                        >
+                                            {tick.label}
+                                        </text>
+                                    ))}
 
-                        {/* X-Axis Labels */}
-                        <div className="flex items-center justify-between text-xs text-gray-400 mt-2 px-2 border-t border-gray-100 dark:border-gray-800 pt-2">
-                            <span>
-                                {readingsData?.points[0]?.time
-                                    ? formatFullDisplayDate(readingsData.points[0].time)
-                                    : "Start"}
-                            </span>
-                            <span>
-                                {readingsData?.points[Math.floor(readingsData.points.length / 2)]?.time
-                                    ? formatFullDisplayDate(readingsData.points[Math.floor(readingsData.points.length / 2)].time)
-                                    : "Mid"}
-                            </span>
-                            <span>
-                                {readingsData?.points[readingsData.points.length - 1]?.time
-                                    ? formatFullDisplayDate(readingsData.points[readingsData.points.length - 1].time)
-                                    : "Latest"}
-                            </span>
-                        </div>
-                    </div>
-                )}
-            </div>
+                                    {/* Draw Segment Min-Max Bands & Average Lines */}
+                                    {svgPaths.map((p, i) => (
+                                        <g key={i}>
+                                            {p.bandD && (
+                                                <path
+                                                    d={p.bandD}
+                                                    className="fill-emerald-500/15 dark:fill-[#00E5A3]/15"
+                                                />
+                                            )}
+                                            <path
+                                                d={p.lineD}
+                                                fill="none"
+                                                strokeWidth="2"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                className="stroke-emerald-500 dark:stroke-[#00E5A3]"
+                                            />
+                                        </g>
+                                    ))}
 
-            {/* Readings History Table Card */}
-            <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs">
-                <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-100 dark:border-gray-800">
-                    <div className="flex items-center gap-2">
-                        <Clock size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                        <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
-                            Recorded Telemetry Log
-                        </h2>
-                    </div>
-                    <span className="text-xs text-gray-400">
-                        {validPoints.length} valid entries
-                    </span>
-                </div>
+                                    {/* Hover Crosshair & Active Dot */}
+                                    {hoveredCoord && (
+                                        <g className="pointer-events-none">
+                                            <line
+                                                x1={hoveredCoord.x}
+                                                y1={chartPadding.top}
+                                                x2={hoveredCoord.x}
+                                                y2={chartHeight - chartPadding.bottom}
+                                                stroke="currentColor"
+                                                className="text-[var(--border)]"
+                                                strokeWidth="1"
+                                            />
+                                            <circle
+                                                cx={hoveredCoord.x}
+                                                cy={hoveredCoord.y}
+                                                r="4.5"
+                                                className="fill-emerald-500 dark:fill-[#00E5A3] stroke-[var(--surface)] stroke-2"
+                                            />
+                                        </g>
+                                    )}
+                                </svg>
+                            </div>
 
-                {validPoints.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-800 bg-white/70 dark:bg-[#0D0D0D] py-12 text-center space-y-2">
-                        <Clock size={28} className="mx-auto text-gray-400" />
-                        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                            No telemetry logs available for this period.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="space-y-3">
-                        {/* Table Header Pill */}
-                        <div className="hidden md:grid md:grid-cols-12 items-center rounded-full bg-[#DCE7E1] dark:bg-[#142623] border border-[#004C4B]/30 dark:border-[#00E5A3]/30 px-6 py-3 text-xs sm:text-sm font-semibold text-[#004C4B] dark:text-[#00E5A3]">
-                            <div className="col-span-1 text-center">#</div>
-                            <div className="col-span-4 text-center">Timestamp</div>
-                            <div className="col-span-3 text-center">Average Value</div>
-                            <div className="col-span-2 text-center">Min / Max</div>
-                            <div className="col-span-2 text-center">Unit</div>
-                        </div>
-
-                        {/* Pill Rows */}
-                        <div className="space-y-2.5">
-                            {validPoints
-                                .slice(-30)
-                                .reverse()
-                                .map((pt, i) => (
-                                    <div
-                                        key={i}
-                                        className="grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 rounded-2xl md:rounded-full bg-white dark:bg-[#121214] border border-gray-100 dark:border-gray-800 px-5 md:px-6 py-3.5 shadow-2xs hover:border-[#004C4B]/50 dark:hover:border-[#00E5A3]/50 hover:shadow-sm transition text-sm"
-                                    >
-                                        {/* # */}
-                                        <div className="md:col-span-1 flex md:justify-center items-center justify-between">
-                                            <span className="md:hidden text-xs font-semibold text-gray-400">#</span>
-                                            <span className="text-gray-700 dark:text-gray-300 font-medium">
-                                                {i + 1}
+                            {/* Floating Tooltip Card on Hover */}
+                            {hoveredCoord && (
+                                <div
+                                    style={{
+                                        left: `${(hoveredCoord.x / chartWidth) * 100}%`,
+                                        top: `${Math.max(8, Math.min(60, (hoveredCoord.y / chartHeight) * 100 - 12))}%`,
+                                        transform:
+                                            hoveredCoord.x > chartWidth * 0.65
+                                                ? "translate(-105%, -50%)"
+                                                : "translate(12px, -50%)",
+                                    }}
+                                    className="pointer-events-none absolute z-20 min-w-[190px] rounded-lg border border-[var(--card-border)] bg-[var(--surface)] px-3.5 py-2.5 shadow-md text-xs"
+                                >
+                                    <p className="font-semibold text-[var(--foreground)] mb-1.5">
+                                        {formatFullDisplayDate(hoveredCoord.point.time)}
+                                    </p>
+                                    <div className="space-y-1">
+                                        <div className="flex items-center justify-between gap-4">
+                                            <span className="text-[var(--text-hint)]">Average</span>
+                                            <span className="font-mono font-semibold text-[var(--foreground)]">
+                                                {hoveredCoord.point.avg !== null ? `${hoveredCoord.point.avg} ${displayUnit}` : "—"}
                                             </span>
                                         </div>
-
-                                        {/* Timestamp */}
-                                        <div className="md:col-span-4 flex md:justify-center items-center justify-between">
-                                            <span className="md:hidden text-xs font-semibold text-gray-400">Timestamp</span>
-                                            <span className="text-gray-600 dark:text-gray-300 font-medium text-xs sm:text-sm">
-                                                {formatFullDisplayDate(pt.time)}
+                                        <div className="flex items-center justify-between gap-4">
+                                            <span className="text-[var(--text-hint)]">Lowest</span>
+                                            <span className="font-mono font-semibold text-[var(--foreground)]">
+                                                {hoveredCoord.point.min !== null ? `${hoveredCoord.point.min} ${displayUnit}` : "—"}
                                             </span>
                                         </div>
-
-                                        {/* Average Value */}
-                                        <div className="md:col-span-3 flex md:justify-center items-center justify-between">
-                                            <span className="md:hidden text-xs font-semibold text-gray-400">Average</span>
-                                            <span className="font-bold text-gray-900 dark:text-gray-100">
-                                                {pt.avg !== null ? pt.avg : "—"}
-                                            </span>
-                                        </div>
-
-                                        {/* Min / Max */}
-                                        <div className="md:col-span-2 flex md:justify-center items-center justify-between">
-                                            <span className="md:hidden text-xs font-semibold text-gray-400">Min / Max</span>
-                                            <span className="text-gray-500 dark:text-gray-400 font-mono text-xs">
-                                                {pt.min !== null && pt.max !== null
-                                                    ? `${pt.min} – ${pt.max}`
-                                                    : pt.min !== null
-                                                    ? `${pt.min}`
-                                                    : pt.max !== null
-                                                    ? `${pt.max}`
-                                                    : "—"}
-                                            </span>
-                                        </div>
-
-                                        {/* Unit */}
-                                        <div className="md:col-span-2 flex md:justify-center items-center justify-between">
-                                            <span className="md:hidden text-xs font-semibold text-gray-400">Unit</span>
-                                            <span className="text-gray-400 font-medium text-xs">
-                                                {displayUnit || "—"}
+                                        <div className="flex items-center justify-between gap-4">
+                                            <span className="text-[var(--text-hint)]">Highest</span>
+                                            <span className="font-mono font-semibold text-[var(--foreground)]">
+                                                {hoveredCoord.point.max !== null ? `${hoveredCoord.point.max} ${displayUnit}` : "—"}
                                             </span>
                                         </div>
                                     </div>
-                                ))}
+                                </div>
+                            )}
                         </div>
+
+                        {/* Summary Footer (Lowest / Average / Highest) */}
+                        {/* <div className="grid grid-cols-3 gap-4 pt-3 border-t border-[var(--border)]">
+                            <div>
+                                <p className="text-xs text-[var(--text-hint)]">Lowest</p>
+                                <p className="text-sm sm:text-base font-mono font-semibold text-[var(--foreground)] mt-0.5">
+                                    {minVal !== null ? `${minVal} ${displayUnit}` : "—"}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-xs text-[var(--text-hint)]">Average</p>
+                                <p className="text-sm sm:text-base font-mono font-semibold text-[var(--foreground)] mt-0.5">
+                                    {avgVal !== null ? `${Number(avgVal.toFixed(2))} ${displayUnit}` : "—"}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-xs text-[var(--text-hint)]">Highest</p>
+                                <p className="text-sm sm:text-base font-mono font-semibold text-[var(--foreground)] mt-0.5">
+                                    {maxVal !== null ? `${maxVal} ${displayUnit}` : "—"}
+                                </p>
+                            </div>
+                        </div> */}
                     </div>
                 )}
             </div>
+
         </div>
     );
 }

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import {
     getDeviceProcessTanks,
     getAdminDeviceProcessTanks,
@@ -15,45 +17,31 @@ export function useProcessTanks(
     isFertigator: boolean,
     isAdmin: boolean = false
 ) {
-    const [tanks, setTanks] = useState<
-        (FertigatorProcessTankSummary | FertigatorProcessTank)[]
-    >([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const isEnabled =
+        isFertigator && deviceId !== null && !isNaN(deviceId) && deviceId > 0;
 
-    const fetchTanks = useCallback(async () => {
-        if (!isFertigator || deviceId === null || isNaN(deviceId) || deviceId <= 0) {
-            setTanks([]);
-            setError(null);
-            setLoading(false);
-            return;
-        }
+    const {
+        data: tanks = [],
+        isLoading: loading,
+        error,
+        refetch: queryRefetch,
+    } = useQuery<(FertigatorProcessTankSummary | FertigatorProcessTank)[]>({
+        queryKey: queryKeys.devices.processTanks(deviceId, isAdmin),
+        queryFn: () =>
+            isAdmin
+                ? getAdminDeviceProcessTanks(deviceId as number)
+                : getDeviceProcessTanks(deviceId as number),
+        enabled: isEnabled,
+    });
 
-        try {
-            setLoading(true);
-            setError(null);
-            const data = isAdmin
-                ? await getAdminDeviceProcessTanks(deviceId)
-                : await getDeviceProcessTanks(deviceId);
-            setTanks(data);
-        } catch (err) {
-            setError(
-                err instanceof Error ? err.message : "Failed to load process tanks"
-            );
-            setTanks([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [deviceId, isFertigator, isAdmin]);
-
-    useEffect(() => {
-        fetchTanks();
-    }, [fetchTanks]);
+    const refetch = useCallback(() => {
+        void queryRefetch();
+    }, [queryRefetch]);
 
     return {
         tanks,
         loading,
-        error,
-        refetch: fetchTanks,
+        error: error instanceof Error ? error.message : null,
+        refetch,
     };
 }

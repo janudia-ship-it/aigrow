@@ -1,45 +1,29 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getDeviceRecipes } from "../services/device-service";
 import type { FertigationRecipe } from "../types/device";
 
 export function useRecipes(deviceId: number | null, isFertigator: boolean) {
-    const [recipes, setRecipes] = useState<FertigationRecipe[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const isEnabled =
+        isFertigator && deviceId !== null && !isNaN(deviceId) && deviceId > 0;
 
-    const fetchRecipes = useCallback(async () => {
-        if (!isFertigator || deviceId === null || isNaN(deviceId) || deviceId <= 0) {
-            setRecipes([]);
-            setError(null);
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            setError(null);
-            const data = await getDeviceRecipes(deviceId);
-            setRecipes(data);
-        } catch (err) {
-            setError(
-                err instanceof Error ? err.message : "Failed to load recipes"
-            );
-            setRecipes([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [deviceId, isFertigator]);
-
-    useEffect(() => {
-        fetchRecipes();
-    }, [fetchRecipes]);
+    const {
+        data: recipes = [] as FertigationRecipe[],
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.devices.recipes(deviceId),
+        queryFn: () => getDeviceRecipes(deviceId as number),
+        enabled: isEnabled,
+    });
 
     return {
         recipes,
         loading,
-        error,
-        refetch: fetchRecipes,
+        error: error instanceof Error ? error.message : null,
+        refetch,
     };
 }

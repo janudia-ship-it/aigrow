@@ -5,6 +5,12 @@
 @theme {
 
    /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     ── Typography
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+   /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      ── Brand
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
    --color-primary: #004c4b;
@@ -16,14 +22,14 @@
    /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      ── Scaffold backgrounds
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-   --color-scaffold-light: #f1f5ef;
-   --color-scaffold-dark: #0d0d0d;
+   --color-scaffold-light: #f4f6f3;
+   --color-scaffold-dark: #0c0e0d;
 
    /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      ── Surface / card
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
    --color-surface-light: #ffffff;
-   --color-surface-dark: #121212;
+   --color-surface-dark: #131615;
 
    /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      ── Farm Dashboard Theme Colors
@@ -201,23 +207,24 @@
    /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      ── Shadows
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-   --shadow-card: 0 2px 12px rgba(23, 37, 37, 0.08);
-   --shadow-input: 0 1px 4px rgba(23, 37, 37, 0.06);
-   --shadow-button: 0 2px 8px rgba(0, 76, 75, 0.25);
+   --shadow-card: 0 1px 2px rgba(15, 23, 22, 0.04);
+   --shadow-input: 0 1px 2px rgba(15, 23, 22, 0.03);
+   --shadow-button: 0 1px 2px rgba(0, 76, 75, 0.14);
 }
 
 :root {
    --background: var(--color-scaffold-light);
-   --foreground: var(--color-text-primary-light);
+   --foreground: #111817;
    --surface: var(--color-surface-light);
-   --border: var(--color-outline-light);
+   --surface-muted: #f8faf8;
+   --border: #dfe4dd;
    --input-fill: var(--color-input-fill-light);
-   --input-border: var(--color-input-border-light);
+   --input-border: #d5dcd3;
    --text-heading: var(--color-primary);
-   --text-primary: var(--color-text-primary-light);
+   --text-primary: #111817;
    --text-secondary: var(--color-text-secondary-light);
-   --text-hint: var(--color-text-hint-light);
-   --card-border: var(--color-card-border-light);
+   --text-hint: #7c8583;
+   --card-border: #e2e6e0;
    --google-btn-bg: var(--color-surface-light);
    --google-btn-border: var(--color-google-border);
    --google-btn-text: var(--color-text-primary-light);
@@ -241,16 +248,17 @@
 :root.dark,
 [data-theme="dark"] {
    --background: var(--color-scaffold-dark);
-   --foreground: var(--color-text-primary-dark);
+   --foreground: #f2f5f4;
    --surface: var(--color-surface-dark);
-   --border: var(--color-outline-dark);
-   --input-fill: var(--color-input-fill-dark);
-   --input-border: var(--color-input-border-dark);
+   --surface-muted: #181c1a;
+   --border: #232826;
+   --input-fill: #181c1a;
+   --input-border: #2b312f;
    --text-heading: var(--color-accent-mint);
-   --text-primary: var(--color-text-primary-dark);
+   --text-primary: #f2f5f4;
    --text-secondary: var(--color-text-secondary-dark);
-   --text-hint: var(--color-text-hint-dark);
-   --card-border: var(--color-outline-dark);
+   --text-hint: #7b8481;
+   --card-border: #222725;
    --google-btn-bg: var(--color-surface-dark);
    --google-btn-border: var(--color-outline-dark);
    --google-btn-text: var(--color-text-primary-dark);
@@ -275,21 +283,53 @@ body {
    color: var(--foreground);
 }
 
-/* Hide scrollbars across all browsers while keeping elements scrollable */
 @layer base {
-  html,
-  body,
-  * {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
+  .dark :focus-visible {
+    outline-color: var(--color-accent-mint);
+  }
+
+  /* Subtle, accessible scrollbars instead of hiding them globally */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 76, 75, 0.25) transparent;
+  }
+
+  .dark * {
+    scrollbar-color: rgba(0, 229, 163, 0.25) transparent;
+  }
+
   *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(0, 76, 75, 0.25);
+    border-radius: 9999px;
+  }
+
+  .dark *::-webkit-scrollbar-thumb {
+    background-color: rgba(0, 229, 163, 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

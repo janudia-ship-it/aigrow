@@ -14,9 +14,17 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     return (
-        <div className="relative z-10 h-full flex flex-col p-3 sm:p-4 md:p-6 overflow-hidden">
-            {/* Top Header with Hamburger Toggle - Fixed at top, does not scroll */}
-            <div className="shrink-0 mb-3 sm:mb-4 md:mb-6">
+        <div className="h-full flex flex-col overflow-hidden bg-[var(--background)]">
+            {/* Skip to main content link for keyboard users */}
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-[var(--color-primary)] focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md dark:focus:bg-[var(--color-accent-mint)] dark:focus:text-[#001A1A]"
+            >
+                Skip to main content
+            </a>
+
+            {/* Top Header */}
+            <div className="shrink-0">
                 <Header
                     user={user}
                     onMenuToggle={() => setMobileMenuOpen((prev) => !prev)}
@@ -24,13 +32,13 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
             </div>
 
             {/* Main Body */}
-            <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4 md:gap-6 overflow-hidden">
-                {/* Desktop Sidebar - Fixed on left, does not scroll with page content */}
+            <div className="flex-1 min-h-0 flex overflow-hidden">
+                {/* Desktop Sidebar */}
                 <div className="hidden md:flex md:flex-col shrink-0 h-full">
                     <Sidebar user={user} />
                 </div>
 
-                {/* Mobile Drawer (slides out when hamburger is clicked) */}
+                {/* Mobile Drawer */}
                 <Sidebar
                     user={user}
                     isMobile
@@ -38,8 +46,12 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
                     onClose={() => setMobileMenuOpen(false)}
                 />
 
-                {/* Main Content Area - Only this container scrolls */}
-                <main className="flex-1 w-full min-w-0 h-full overflow-y-auto pb-6 no-scrollbar">
+                {/* Main Content Area */}
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    className="flex-1 w-full min-w-0 h-full overflow-y-auto p-4 sm:p-5 focus:outline-none"
+                >
                     {children}
                 </main>
             </div>

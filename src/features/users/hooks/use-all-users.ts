@@ -1,48 +1,39 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getAllUsers } from "../services/user-service";
 import type { UserDetails } from "../types/user.types";
 
 export function useAllUsers(defaultPageSize = 20) {
-    const [users, setUsers] = useState<UserDetails[]>([]);
     const [page, setPage] = useState(1);
     const [pageSize] = useState(defaultPageSize);
-    const [totalCount, setTotalCount] = useState(0);
-    const [totalPages, setTotalPages] = useState(1);
     const [search, setSearch] = useState("");
     const [role, setRole] = useState("");
     const [isActive, setIsActive] = useState<boolean | undefined>(undefined);
     const [isEmailVerified, setIsEmailVerified] = useState<boolean | undefined>(undefined);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
-    const fetch = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await getAllUsers({
+    const { data, isLoading: loading, error, refetch: queryRefetch } = useQuery({
+        queryKey: queryKeys.users.adminList({
+            page,
+            pageSize,
+            search,
+            role,
+            isActive,
+            isEmailVerified,
+        }),
+        queryFn: () =>
+            getAllUsers({
                 page,
                 pageSize,
                 search,
                 role,
                 isActive,
                 isEmailVerified,
-            });
-            setUsers(data.items);
-            setTotalCount(data.totalCount);
-            setTotalPages(data.totalPages);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to load users");
-            setUsers([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [page, pageSize, search, role, isActive, isEmailVerified]);
-
-    useEffect(() => {
-        fetch();
-    }, [fetch]);
+            }),
+        placeholderData: keepPreviousData,
+    });
 
     const handleSearchChange = (val: string) => {
         setSearch(val);
@@ -72,6 +63,14 @@ export function useAllUsers(defaultPageSize = 20) {
         setPage(1);
     };
 
+    const users: UserDetails[] = data?.items ?? [];
+    const totalCount = data?.totalCount ?? 0;
+    const totalPages = data?.totalPages ?? 1;
+
+    const refetch = useCallback(() => {
+        void queryRefetch();
+    }, [queryRefetch]);
+
     return {
         users,
         page,
@@ -83,13 +82,13 @@ export function useAllUsers(defaultPageSize = 20) {
         isActive,
         isEmailVerified,
         loading,
-        error,
+        error: error instanceof Error ? error.message : null,
         setPage,
         setSearch: handleSearchChange,
         setRole: handleRoleChange,
         setIsActive: handleActiveChange,
         setIsEmailVerified: handleEmailVerifiedChange,
         resetFilters,
-        refetch: fetch,
+        refetch,
     };
 }

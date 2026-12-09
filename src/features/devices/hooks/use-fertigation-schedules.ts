@@ -1,28 +1,25 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getFertigationSchedules } from "../services/device-service";
 import type { FertigationSchedule } from "../types/device";
 
 export function useFertigationSchedules(feedIds: number[], isFertigator: boolean) {
-    const [schedulesByFeed, setSchedulesByFeed] = useState<
-        Record<number, FertigationSchedule[]>
-    >({});
-    const [loading, setLoading] = useState(false);
+    const queryClient = useQueryClient();
+    const sortedFeedIds = useMemo(() => [...feedIds].sort((a, b) => a - b), [feedIds]);
+    const isEnabled = isFertigator && sortedFeedIds.length > 0;
 
-    const feedIdsKey = useMemo(() => feedIds.join(","), [feedIds]);
-
-    const fetchAll = useCallback(async () => {
-        if (!isFertigator || feedIds.length === 0) {
-            setSchedulesByFeed({});
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
+    const {
+        data: schedulesByFeed = {},
+        isLoading: loading,
+        refetch: queryRefetchAll,
+    } = useQuery<Record<number, FertigationSchedule[]>>({
+        queryKey: queryKeys.devices.fertigationSchedules(sortedFeedIds),
+        queryFn: async () => {
             const entries = await Promise.all(
-                feedIds.map(async (id) => {
+                sortedFeedIds.map(async (id) => {
                     try {
                         const list = await getFertigationSchedules(id);
                         return [id, list] as const;
@@ -31,30 +28,34 @@ export function useFertigationSchedules(feedIds: number[], isFertigator: boolean
                     }
                 })
             );
-            setSchedulesByFeed(Object.fromEntries(entries));
-        } finally {
-            setLoading(false);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [feedIdsKey, isFertigator]);
+            return Object.fromEntries(entries);
+        },
+        enabled: isEnabled,
+    });
 
-    const refetchFeed = useCallback(async (feedId: number) => {
-        try {
-            const list = await getFertigationSchedules(feedId);
-            setSchedulesByFeed((prev) => ({ ...prev, [feedId]: list }));
-        } catch {
-            // ignore transient refetch error
-        }
-    }, []);
+    const refetchAll = useCallback(() => {
+        void queryRefetchAll();
+    }, [queryRefetchAll]);
 
-    useEffect(() => {
-        fetchAll();
-    }, [fetchAll]);
+    const refetchFeed = useCallback(
+        async (feedId: number) => {
+            try {
+                const list = await getFertigationSchedules(feedId);
+                queryClient.setQueryData<Record<number, FertigationSchedule[]>>(
+                    queryKeys.devices.fertigationSchedules(sortedFeedIds),
+                    (prev) => ({ ...(prev ?? {}), [feedId]: list })
+                );
+            } catch {
+                // ignore transient refetch error
+            }
+        },
+        [queryClient, sortedFeedIds]
+    );
 
     return {
         schedulesByFeed,
         loading,
-        refetchAll: fetchAll,
+        refetchAll,
         refetchFeed,
     };
 }

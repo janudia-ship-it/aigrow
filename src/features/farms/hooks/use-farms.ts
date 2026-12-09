@@ -1,40 +1,39 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import type { Farm } from "../types/farm.types";
 
+async function fetchFarms(): Promise<Farm[]> {
+    const response = await fetch("/api/farms", {
+        method: "GET",
+        cache: "no-store",
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.success) {
+        throw new Error(result.errorMessage || "Failed to load farms");
+    }
+
+    return result.data || [];
+}
+
 export function useFarms() {
-    const [farms, setFarms] = useState<Farm[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
+    const {
+        data: farms = [],
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.farms.list(),
+        queryFn: fetchFarms,
+    });
 
-    const fetchFarms = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-
-            const response = await fetch("/api/farms", {
-                method: "GET",
-                cache: "no-store",
-            });
-
-            const result = await response.json().catch(() => ({}));
-
-            if (!response.ok || !result.success) {
-                throw new Error(result.errorMessage || "Failed to load farms");
-            }
-
-            setFarms(result.data || []);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to load farms");
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        fetchFarms();
-    }, [fetchFarms]);
-
-    return { farms, loading, error, refetch: fetchFarms };
+    return {
+        farms,
+        loading,
+        error: error instanceof Error ? error.message : null,
+        refetch,
+    };
 }

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
     Cpu,
     ArrowLeft,
@@ -29,6 +29,7 @@ import {
     Droplets,
     FlaskConical,
     Gauge,
+    History,
 } from "lucide-react";
 import { useDeviceById } from "@/features/devices/hooks/use-device-by-id";
 import { useFertilizerTanks } from "@/features/devices/hooks/use-fertilizer-tanks";
@@ -62,7 +63,10 @@ import UpdateFeedSetLevelModal from "./update-feed-set-level-modal";
 import RecipeFormModal from "./recipe-form-modal";
 import DeleteRecipeModal from "./delete-recipe-modal";
 import FertigationScheduleFormModal from "./fertigation-schedule-form-modal";
+import { Skeleton } from "@/components/ui/skeleton";
 import DeleteFertigationScheduleModal from "./delete-fertigation-schedule-modal";
+import DeviceBreadcrumb from "./device-breadcrumb";
+import { useDevicesBasePath } from "../hooks/use-devices-base-path";
 import DeleteSensorModal from "./delete-sensor-modal";
 import UpdateSensorAreaModal from "./update-sensor-area-modal";
 import UpdateSensorCalibrationModal from "./update-sensor-calibration-modal";
@@ -117,6 +121,8 @@ export default function DeviceDetailView({
     currentUser,
 }: DeviceDetailViewProps) {
     const router = useRouter();
+    const devicesBase = useDevicesBasePath();
+    const baseDevicePath = `${devicesBase}/${deviceId}`;
     const [user, setUser] = useState<UserProfile | null>(currentUser ?? null);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
@@ -256,49 +262,64 @@ export default function DeviceDetailView({
         <div className="space-y-6">
             {/* Top Navigation & Breadcrumbs */}
             <div className="flex items-center justify-between flex-wrap gap-2.5 sm:gap-3">
-                <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
-                    <button
-                        type="button"
-                        onClick={() => router.back()}
-                        className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-[#004C4B] dark:text-[#00E5A3] hover:underline cursor-pointer shrink-0"
-                    >
-                        <ArrowLeft size={16} />
-                        Back
-                    </button>
-                    {device && (
-                        <span className="text-gray-400 dark:text-gray-500 text-xs sm:text-sm">
-                            / Farm:{" "}
-                            <Link
-                                href="/farm"
-                                className="text-[#004C4B] dark:text-[#00E5A3] hover:underline"
-                            >
-                                {device.assignment.farmName}
-                            </Link>
-                            {" "}/ <span className="text-gray-700 dark:text-gray-300 font-medium">{device.name}</span>
-                        </span>
-                    )}
-                </div>
+                <DeviceBreadcrumb
+                    deviceId={deviceId}
+                    deviceName={device?.name}
+                    farmId={device?.assignment?.farmId}
+                    farmName={device?.assignment?.farmName}
+                />
 
                 {device && (
                     <div className="flex items-center gap-2 flex-wrap shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => refetch()}
-                            aria-label="Refresh device details"
-                            className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-gray-800 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] transition cursor-pointer shrink-0"
-                        >
-                            <RefreshCw size={13} />
-                            <span>Refresh</span>
-                        </button>
+                        {isFertigator && (
+                            <Link
+                                href={`${baseDevicePath}/history`}
+                                className="inline-flex h-9 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3.5 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity shrink-0"
+                            >
+                                History
+                            </Link>
+                        )}
+
                     </div>
                 )}
             </div>
 
             {/* Loading State */}
             {loading && !device && (
-                <div className="rounded-2xl border border-gray-200 dark:border-gray-800 p-8 sm:p-10 bg-white dark:bg-[#0D0D0D] text-center shadow-xs">
-                    <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[#004C4B] dark:border-[#00E5A3] mb-3" />
-                    <p className="text-sm text-gray-500 dark:text-gray-400">Loading device details...</p>
+                <div className="space-y-6">
+                    <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-5 space-y-4">
+                        <div className="flex items-start justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <Skeleton className="h-11 w-11 rounded-xl shrink-0" />
+                                <div className="space-y-2">
+                                    <Skeleton className="h-6 w-48" />
+                                    <Skeleton className="h-4 w-64" />
+                                </div>
+                            </div>
+                            <Skeleton className="h-6 w-20 rounded-full" />
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                            {Array.from({ length: 4 }).map((_, i) => (
+                                <Skeleton key={i} className="h-16 rounded-lg" />
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-5 space-y-4">
+                        <Skeleton className="h-5 w-32" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            {Array.from({ length: 4 }).map((_, i) => (
+                                <Skeleton key={i} className="h-28 rounded-xl" />
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-5 space-y-3">
+                        <Skeleton className="h-5 w-32" />
+                        {Array.from({ length: 3 }).map((_, i) => (
+                            <Skeleton key={i} className="h-20 rounded-xl" />
+                        ))}
+                    </div>
                 </div>
             )}
 
@@ -321,35 +342,29 @@ export default function DeviceDetailView({
             {device && (
                 <div className="space-y-5 sm:space-y-6">
                     {/* Device Summary Card */}
-                    <div className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-6 sm:p-7 bg-white dark:bg-[#0D0D0D] shadow-xs">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                            <div className="flex items-center gap-3 min-w-0">
-                                <div className="flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12 rounded-2xl dark:bg-[#142623] shrink-0">
-                                    <Cpu className="text-[#004C4B] dark:text-[#00E5A3]" size={22} />
-                                </div>
-                                <div className="min-w-0">
-                                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate">
-                                        {device.name}
-                                    </h1>
-                                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-                                        Device ID: #{device.id}
-                                    </p>
-                                </div>
+                    <div className="rounded-xl border border-[var(--card-border)] p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+                            <div className="min-w-0">
+                                <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] truncate">
+                                    {device.name}
+                                </h1>
+                                <p className="text-xs font-mono text-[var(--text-hint)] mt-0.5">
+                                    Device ID: #{device.id}
+                                </p>
                             </div>
 
-                            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 {/* Status badge */}
                                 {statusInfo && (
                                     <span
-                                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold ${statusInfo.className}`}
+                                        className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${statusInfo.className}`}
                                     >
-                                        <statusInfo.icon size={13} />
                                         {statusInfo.label}
                                     </span>
                                 )}
 
                                 {/* Device Type badge */}
-                                <span className="rounded-full px-3.5 py-1 text-xs font-semibold bg-[#DCE7E1] text-[#2D5A46] dark:bg-[#203D36] dark:text-[#A7F3D0]">
+                                <span className="rounded-md px-2.5 py-1 text-xs font-medium bg-[var(--color-badge-role-bg)] text-[var(--color-badge-role-text)] dark:bg-[var(--color-badge-role-bg-dark)] dark:text-[var(--color-badge-role-text-dark)]">
                                     {device.deviceType}
                                 </span>
 
@@ -423,94 +438,89 @@ export default function DeviceDetailView({
                         {/* Assignment and Metadata Grid */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Placement Location */}
-                            <div className="rounded-xl bg-[#EEF4F1] dark:bg-[#142623] p-4 flex items-start gap-3">
-                                <MapPin className="text-[#004C4B] dark:text-[#00E5A3] shrink-0 mt-0.5" size={18} />
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">Placement</p>
-                                    <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 mt-0.5">
-                                        {device.assignment.zoneName ? (
-                                            <>
-                                                Zone: {device.assignment.zoneName}
-                                                {device.assignment.blockName && (
-                                                    <span className="text-gray-500 dark:text-gray-400 font-normal">
-                                                        {" "}› Block: {device.assignment.blockName}
-                                                    </span>
-                                                )}
-                                            </>
-                                        ) : (
-                                            "Placed directly on farm"
-                                        )}
-                                    </p>
-                                    <p className="text-xs text-gray-400 mt-0.5">
-                                        Farm: {device.assignment.farmName}
-                                    </p>
-                                </div>
+                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                                <p className="text-xs text-[var(--text-hint)] font-medium">Placement</p>
+                                <p className="text-sm font-semibold text-[var(--foreground)] mt-1">
+                                    {device.assignment.zoneName ? (
+                                        <>
+                                            Zone: {device.assignment.zoneName}
+                                            {device.assignment.blockName && (
+                                                <span className="text-[var(--text-hint)] font-normal">
+                                                    {" "}› Block: {device.assignment.blockName}
+                                                </span>
+                                            )}
+                                        </>
+                                    ) : (
+                                        "Placed directly on farm"
+                                    )}
+                                </p>
+                                <p className="text-xs text-[var(--text-hint)] mt-0.5">
+                                    Farm: {device.assignment.farmName}
+                                </p>
                             </div>
 
                             {/* Last Activity */}
-                            <div className="rounded-xl bg-[#EEF4F1] dark:bg-[#142623] p-4 flex items-start gap-3">
-                                <Clock className="text-[#004C4B] dark:text-[#00E5A3] shrink-0 mt-0.5" size={18} />
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">Last Seen</p>
-                                    <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 mt-0.5">
-                                        {device.lastSeenAt
-                                            ? new Date(device.lastSeenAt).toLocaleString()
-                                            : "Never connected"}
-                                    </p>
-                                    <p className="text-xs text-gray-400 mt-0.5">
-                                        {device.status === "Online"
-                                            ? "Actively sending heartbeats"
-                                            : "No recent messages received"}
-                                    </p>
-                                </div>
+                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                                <p className="text-xs text-[var(--text-hint)] font-medium">Last Seen</p>
+                                <p className="text-sm font-mono font-semibold text-[var(--foreground)] mt-1">
+                                    {device.lastSeenAt
+                                        ? new Date(device.lastSeenAt).toLocaleString()
+                                        : "Never connected"}
+                                </p>
+                                <p className="text-xs text-[var(--text-hint)] mt-0.5">
+                                    {device.status === "Online"
+                                        ? "Actively sending heartbeats"
+                                        : "No recent messages received"}
+                                </p>
                             </div>
                         </div>
                     </div>
 
                     {/* Sensors Section */}
-                    <div className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-6 sm:p-7 bg-white dark:bg-[#0D0D0D] shadow-xs">
-                        <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
-                            <div className="flex items-center gap-2">
-                                <Activity className="text-[#004C4B] dark:text-[#00E5A3]" size={20} />
-                                <h2 className="text-lg sm:text-xl font-semibold text-[#004C4B] dark:text-[#00E5A3]">
+                    <section
+                        aria-labelledby="sensors-heading"
+                        className="rounded-xl border border-[var(--card-border)] p-4 sm:p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]"
+                    >
+                        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                            <div className="flex items-center gap-2.5">
+                                <h2
+                                    id="sensors-heading"
+                                    className="text-base sm:text-lg font-semibold text-[var(--text-heading)]"
+                                >
                                     Sensors
                                 </h2>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="rounded-full bg-[#EEF4F1] dark:bg-[#142623] px-3 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
-                                    {device.sensors?.length ?? 0} {device.sensors?.length === 1 ? "sensor" : "sensors"}
+                                <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-mono font-medium text-[var(--text-hint)]">
+                                    {device.sensors?.length ?? 0}
                                 </span>
-                                {isAuthorizedAdmin && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsAddSensorOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-3.5 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
-                                    >
-
-                                        <span>Add Sensor</span>
-                                    </button>
-                                )}
                             </div>
+                            {isAuthorizedAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsAddSensorOpen(true)}
+                                    className="inline-flex h-9 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3.5 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
+                                >
+                                    Add Sensor
+                                </button>
+                            )}
                         </div>
 
                         {!device.sensors || device.sensors.length === 0 ? (
                             <div className="py-8 text-center">
-                                <p className="text-sm text-gray-400">
+                                <p className="text-sm text-[var(--text-hint)]">
                                     No sensors configured for this device.
                                 </p>
                                 {isAuthorizedAdmin && (
                                     <button
                                         type="button"
                                         onClick={() => setIsAddSensorOpen(true)}
-                                        className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#004C4B] dark:border-[#00E5A3] px-4 py-2 text-xs font-semibold text-[#004C4B] dark:text-[#00E5A3] hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] transition cursor-pointer"
+                                        className="mt-3 inline-flex h-9 items-center rounded-lg border border-dashed border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] px-4 text-xs font-medium text-[var(--text-heading)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                                     >
-                                        <Plus size={13} />
-                                        <span>Add First Sensor</span>
+                                        Add First Sensor
                                     </button>
                                 )}
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
                                 {device.sensors.map((sensor) => (
                                     <SensorCard
                                         key={sensor.id}
@@ -529,69 +539,25 @@ export default function DeviceDetailView({
                                 ))}
                             </div>
                         )}
-
-                        {/* Supported Sensor Types Reference (Any logged-in user can view) */}
-                        <div className="mt-5 pt-4 border-t border-gray-200/80 dark:border-gray-800/80">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                                    <Info size={13} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                    <span>Supported Sensor Types ({sensorTypes.length})</span>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAllSensorTypes((prev) => !prev)}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-[#004C4B] dark:text-[#00E5A3] hover:underline cursor-pointer"
-                                >
-                                    <span>{showAllSensorTypes ? "Hide Types" : "View Supported Sensor Types"}</span>
-                                    {showAllSensorTypes ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                                </button>
-                            </div>
-
-                            {showAllSensorTypes && (
-                                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 p-3 rounded-xl bg-[#EEF4F1]/60 dark:bg-[#142623]/60 border border-gray-200/80 dark:border-gray-800/80">
-                                    {sensorTypes.map((st) => (
-                                        <div
-                                            key={st.sensorType}
-                                            className="flex items-center justify-between p-2 rounded-lg bg-white/70 dark:bg-[#0D0D0D]/60 text-xs"
-                                        >
-                                            <span className="font-medium text-gray-800 dark:text-gray-200">
-                                                {st.displayName}
-                                            </span>
-                                            <span className="text-gray-400 font-mono text-[11px]">
-                                                {st.unit ? st.unit : "no unit"}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                        {device.status !== "Online" && (
-                            <p className="text-xs text-gray-400 mt-4 italic">
-                                * Sensor readings are reported only while the device is Online.
-                            </p>
-                        )}
-                    </div>
+                    </section>
 
                     {/* Actuators Section */}
-                    <div className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-6 sm:p-7 bg-white dark:bg-[#0D0D0D] shadow-xs">
-                        <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
+                    <div className="rounded-xl border border-[var(--card-border)] p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]">
+                        <div className="flex items-center justify-between  mb-4 flex-wrap gap-2">
+                            <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                                Actuators
+                            </h2>
                             <div className="flex items-center gap-2">
-                                <Sliders className="text-[#004C4B] dark:text-[#00E5A3]" size={20} />
-                                <h2 className="text-lg sm:text-xl font-semibold text-[#004C4B] dark:text-[#00E5A3]">
-                                    Actuators
-                                </h2>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="rounded-full bg-[#EEF4F1] dark:bg-[#142623] px-3 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
+                                <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text-hint)]">
                                     {device.actuators?.length ?? 0} {device.actuators?.length === 1 ? "actuator" : "actuators"}
                                 </span>
                                 {isAuthorizedAdmin && device.deviceType !== "WeatherStation" && (
                                     <button
                                         type="button"
                                         onClick={() => setIsAddActuatorOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-3.5 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                        className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
                                     >
-                                        <span>Add Actuator</span>
+                                        Add Actuator
                                     </button>
                                 )}
                             </div>
@@ -599,17 +565,16 @@ export default function DeviceDetailView({
 
                         {!device.actuators || device.actuators.length === 0 ? (
                             <div className="py-8 text-center">
-                                <p className="text-sm text-gray-400">
+                                <p className="text-sm text-[var(--text-hint)]">
                                     No actuators configured for this device.
                                 </p>
                                 {isAuthorizedAdmin && device.deviceType !== "WeatherStation" && (
                                     <button
                                         type="button"
                                         onClick={() => setIsAddActuatorOpen(true)}
-                                        className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#004C4B] dark:border-[#00E5A3] px-4 py-2 text-xs font-semibold text-[#004C4B] dark:text-[#00E5A3] hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] transition cursor-pointer"
+                                        className="mt-3 inline-flex items-center rounded-lg border border-dashed border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] px-4 py-2 text-xs font-medium text-[var(--text-heading)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                                     >
-                                        <Plus size={13} />
-                                        <span>Add First Actuator</span>
+                                        Add First Actuator
                                     </button>
                                 )}
                             </div>
@@ -679,14 +644,13 @@ export default function DeviceDetailView({
 
                     {/* Fertilizer Tanks Card (Fertigator Devices Only) */}
                     {isFertigator && (
-                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                        <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 ">
                                 <div className="flex items-center gap-2">
-                                    <Droplets size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                                         Fertilizer Tanks
                                     </h2>
-                                    <span className="text-xs font-semibold text-gray-400">
+                                    <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
                                         {fertilizerTanks.length}
                                     </span>
                                 </div>
@@ -694,10 +658,9 @@ export default function DeviceDetailView({
                                     <button
                                         type="button"
                                         onClick={() => setIsAddTankOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                        className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
                                     >
-                                        <Plus size={14} />
-                                        <span>Add fertilizer tank</span>
+                                        Add fertilizer tank
                                     </button>
                                 )}
                             </div>
@@ -857,14 +820,13 @@ export default function DeviceDetailView({
 
                     {/* Process Tanks Card (Fertigator Devices Only) */}
                     {isFertigator && (
-                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                        <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2  mb-4">
                                 <div className="flex items-center gap-2">
-                                    <Droplets size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                                         Process Tanks
                                     </h2>
-                                    <span className="text-xs font-semibold text-gray-400">
+                                    <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
                                         {processTanks.length}
                                     </span>
                                 </div>
@@ -872,10 +834,9 @@ export default function DeviceDetailView({
                                     <button
                                         type="button"
                                         onClick={() => setIsAddProcessTankOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                        className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
                                     >
-                                        <Plus size={14} />
-                                        <span>Add process tank</span>
+                                        Add process tank
                                     </button>
                                 )}
                             </div>
@@ -1018,14 +979,13 @@ export default function DeviceDetailView({
 
                     {/* Feeds Card (Fertigator Devices Only) */}
                     {isFertigator && (
-                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                        <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div className="flex items-center gap-2">
-                                    <Droplets size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                                         Feeds
                                     </h2>
-                                    <span className="text-xs font-semibold text-gray-400">
+                                    <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
                                         {feeds.length}
                                     </span>
                                 </div>
@@ -1033,10 +993,9 @@ export default function DeviceDetailView({
                                     <button
                                         type="button"
                                         onClick={() => setIsAddFeedOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                        className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
                                     >
-                                        <Plus size={14} />
-                                        <span>Add feed</span>
+                                        Add feed
                                     </button>
                                 )}
                             </div>
@@ -1065,8 +1024,8 @@ export default function DeviceDetailView({
                                             feed.feedType === "Nft"
                                                 ? "NFT tank"
                                                 : feed.feedType === "Feed"
-                                                ? "Feed tank"
-                                                : "Outlet";
+                                                    ? "Feed tank"
+                                                    : "Outlet";
                                         const feedTypeBadgeClass =
                                             feed.feedType === "Outlet"
                                                 ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
@@ -1484,25 +1443,22 @@ export default function DeviceDetailView({
                                                                                                         setTogglingScheduleId(null);
                                                                                                     }
                                                                                                 }}
-                                                                                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
-                                                                                                    sched.isEnabled
-                                                                                                        ? "bg-[#004C4B] dark:bg-[#00E5A3]"
-                                                                                                        : "bg-gray-300 dark:bg-gray-700"
-                                                                                                }`}
+                                                                                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${sched.isEnabled
+                                                                                                    ? "bg-[#004C4B] dark:bg-[#00E5A3]"
+                                                                                                    : "bg-gray-300 dark:bg-gray-700"
+                                                                                                    }`}
                                                                                             >
                                                                                                 <span
-                                                                                                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#0D0D0D] transition-transform ${
-                                                                                                        sched.isEnabled ? "translate-x-4.5" : "translate-x-1"
-                                                                                                    }`}
+                                                                                                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#0D0D0D] transition-transform ${sched.isEnabled ? "translate-x-4.5" : "translate-x-1"
+                                                                                                        }`}
                                                                                                 />
                                                                                             </button>
                                                                                         ) : (
                                                                                             <span
-                                                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                                                                                    sched.isEnabled
-                                                                                                        ? "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]"
-                                                                                                        : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-                                                                                                }`}
+                                                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sched.isEnabled
+                                                                                                    ? "bg-[#D7E8DF] text-[#1E5440] dark:bg-[#1C3A32] dark:text-[#6EE7B7]"
+                                                                                                    : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                                                                                                    }`}
                                                                                             >
                                                                                                 {sched.isEnabled ? "Enabled" : "Disabled"}
                                                                                             </span>
@@ -1590,14 +1546,13 @@ export default function DeviceDetailView({
 
                     {/* Recipes Card (Fertigator Devices Only) */}
                     {isFertigator && (
-                        <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-200/80 dark:border-gray-800/80">
+                        <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div className="flex items-center gap-2">
-                                    <FlaskConical size={18} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                    <h2 className="text-base font-bold text-[#004C4B] dark:text-[#00E5A3]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                                         Recipes
                                     </h2>
-                                    <span className="text-xs font-semibold text-gray-400">
+                                    <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
                                         {recipes.length}
                                     </span>
                                 </div>
@@ -1605,10 +1560,9 @@ export default function DeviceDetailView({
                                     <button
                                         type="button"
                                         onClick={() => setIsAddRecipeOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                                        className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
                                     >
-                                        <Plus size={14} />
-                                        <span>Add recipe</span>
+                                        Add recipe
                                     </button>
                                 )}
                             </div>
@@ -1745,12 +1699,12 @@ export default function DeviceDetailView({
                                                                 step.mode === "Ph"
                                                                     ? `pH ${step.low ?? "—"} – ${step.high ?? "—"}`
                                                                     : step.mode === "Ec"
-                                                                    ? `+${step.value ?? "—"} mS/cm`
-                                                                    : step.mode === "Rate"
-                                                                    ? `${step.value ?? "—"} ml/L`
-                                                                    : step.mode === "Ratio"
-                                                                    ? `1 : ${step.value ?? "—"}`
-                                                                    : `${step.value ?? "—"} s`;
+                                                                        ? `+${step.value ?? "—"} mS/cm`
+                                                                        : step.mode === "Rate"
+                                                                            ? `${step.value ?? "—"} ml/L`
+                                                                            : step.mode === "Ratio"
+                                                                                ? `1 : ${step.value ?? "—"}`
+                                                                                : `${step.value ?? "—"} s`;
 
                                                             return (
                                                                 <div
@@ -1765,8 +1719,8 @@ export default function DeviceDetailView({
                                                                             {step.mode === "Ph"
                                                                                 ? "Acid / Base Tanks"
                                                                                 : step.tank
-                                                                                ? step.tank.name
-                                                                                : "Deleted Tank"}
+                                                                                    ? step.tank.name
+                                                                                    : "Deleted Tank"}
                                                                         </span>
                                                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 shrink-0">
                                                                             {step.mode === "Ec" ? "EC" : step.mode === "Ph" ? "pH" : step.mode}
@@ -2019,8 +1973,8 @@ export default function DeviceDetailView({
                         addingScheduleFeed
                             ? formatFeedAreaTitle(addingScheduleFeed.area)
                             : updatingSchedule
-                            ? formatFeedAreaTitle(updatingSchedule.feed.area)
-                            : ""
+                                ? formatFeedAreaTitle(updatingSchedule.feed.area)
+                                : ""
                     }
                     schedule={updatingSchedule?.schedule ?? null}
                     recipes={recipes}

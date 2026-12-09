@@ -1,21 +1,18 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getAllDevices } from "../services/device-service";
 import type { AdminDevice } from "../types/device";
 
 export function useAllDevices(initialPageSize = 20) {
-    const [devices, setDevices] = useState<AdminDevice[]>([]);
     const [page, setPage] = useState<number>(1);
     const [pageSize] = useState<number>(initialPageSize);
-    const [totalCount, setTotalCount] = useState<number>(0);
-    const [totalPages, setTotalPages] = useState<number>(1);
     const [search, setSearch] = useState<string>("");
     const [debouncedSearch, setDebouncedSearch] = useState<string>("");
     const [farmId, setFarmId] = useState<number | undefined>(undefined);
     const [deviceType, setDeviceType] = useState<string>("");
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
 
     // Debounce search input
     useEffect(() => {
@@ -26,31 +23,24 @@ export function useAllDevices(initialPageSize = 20) {
         return () => clearTimeout(timer);
     }, [search]);
 
-    const fetchAllDevices = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-            const data = await getAllDevices({
+    const { data, isLoading: loading, error, refetch } = useQuery({
+        queryKey: queryKeys.devices.adminList({
+            page,
+            pageSize,
+            search: debouncedSearch,
+            farmId,
+            deviceType,
+        }),
+        queryFn: () =>
+            getAllDevices({
                 page,
                 pageSize,
                 search: debouncedSearch,
                 farmId,
                 deviceType: deviceType || undefined,
-            });
-            setDevices(Array.isArray(data.items) ? data.items : []);
-            setTotalCount(data.totalCount ?? 0);
-            setTotalPages(Math.max(1, data.totalPages ?? 1));
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to load devices");
-            setDevices([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [page, pageSize, debouncedSearch, farmId, deviceType]);
-
-    useEffect(() => {
-        fetchAllDevices();
-    }, [fetchAllDevices]);
+            }),
+        placeholderData: keepPreviousData,
+    });
 
     const handleSetFarmId = useCallback((id: number | undefined) => {
         setFarmId(id);
@@ -70,6 +60,10 @@ export function useAllDevices(initialPageSize = 20) {
         setPage(1);
     }, []);
 
+    const devices: AdminDevice[] = Array.isArray(data?.items) ? data.items : [];
+    const totalCount = data?.totalCount ?? 0;
+    const totalPages = Math.max(1, data?.totalPages ?? 1);
+
     return {
         devices,
         page,
@@ -80,12 +74,12 @@ export function useAllDevices(initialPageSize = 20) {
         farmId,
         deviceType,
         loading,
-        error,
+        error: error instanceof Error ? error.message : null,
         setPage,
         setSearch,
         setFarmId: handleSetFarmId,
         setDeviceType: handleSetDeviceType,
         resetFilters,
-        refetch: fetchAllDevices,
+        refetch,
     };
 }

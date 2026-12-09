@@ -29,14 +29,14 @@ export function ThemeSwitcher({ className = "" }: { className?: string }) {
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label="Toggle theme"
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to Light mode" : "Switch to Dark mode"}
-      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--color-fertigating-bg-light)] dark:hover:bg-[var(--color-fertigating-bg-dark)] shadow-xs transition-colors cursor-pointer ${className}`}
+      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)] ${className}`}
     >
       {isDark ? (
-        <Sun className="w-4 h-4 text-[var(--color-weather-sun)] transition-transform duration-200" />
+        <Sun className="w-4 h-4 text-[var(--color-weather-sun)]" />
       ) : (
-        <Moon className="w-4 h-4 text-[var(--color-primary)] transition-transform duration-200" />
+        <Moon className="w-4 h-4 text-[var(--color-primary)]" />
       )}
     </button>
   );

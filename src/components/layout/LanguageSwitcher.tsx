@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/config";
 import { setLocale } from "@/i18n/actions";
-import { Globe } from "lucide-react";
+import { Globe, Check } from "lucide-react";
 
 export function LanguageSwitcher({
   className = "",
@@ -17,6 +17,30 @@ export function LanguageSwitcher({
 
   const [isPending, startTransition] = useTransition();
   const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
 
   const handleLocaleChange = (newLocale: Locale) => {
     setIsOpen(false);
@@ -30,7 +54,7 @@ export function LanguageSwitcher({
   };
 
   return (
-    <div className={`relative inline-flex ${className}`}>
+    <div ref={containerRef} className={`relative inline-flex ${className}`}>
       {/* Globe icon button */}
       <button
         type="button"
@@ -38,18 +62,18 @@ export function LanguageSwitcher({
         disabled={isPending}
         aria-label="Select language"
         aria-expanded={isOpen}
-        aria-haspopup="true"
-        className="flex h-10 w-10 items-center justify-center rounded-full
-          text-[var(--color-primary)]
-          hover:bg-[var(--surface)]
-          dark:text-[var(--color-accent-mint)]
-          transition-colors
+        aria-haspopup="menu"
+        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)]
+          text-[var(--foreground)]
+          hover:bg-[var(--surface-muted)]
+          transition-colors duration-150 cursor-pointer
           focus-visible:outline-none
           focus-visible:ring-2
           focus-visible:ring-[var(--color-primary)]
+          dark:focus-visible:ring-[var(--color-accent-mint)]
           disabled:opacity-50"
       >
-        <Globe className="h-5 w-5" />
+        <Globe className="h-4 w-4" />
       </button>
 
       {/* Language dropdown */}
@@ -73,16 +97,16 @@ export function LanguageSwitcher({
               onClick={() => handleLocaleChange(localeKey)}
               className={`flex w-full items-center gap-3 rounded-lg
                 px-3 py-2.5 text-left text-sm
-                transition-colors
-                hover:bg-[var(--border)]
+                transition-colors cursor-pointer
+                hover:bg-[#E8F2EF] dark:hover:bg-[#102A27]
                 disabled:opacity-50
                 ${
                   currentLocale === localeKey
-                    ? "font-semibold text-[var(--color-primary)]"
+                    ? "font-semibold text-[var(--color-primary)] dark:text-[var(--color-accent-mint)]"
                     : "text-[var(--foreground)]"
                 }`}
             >
-              <span className="text-base">
+              <span className="text-base" aria-hidden="true">
                 {LOCALE_LABELS[localeKey].flag}
               </span>
 
@@ -91,9 +115,7 @@ export function LanguageSwitcher({
               </span>
 
               {currentLocale === localeKey && (
-                <span aria-hidden="true" className="text-xs">
-                  ✓
-                </span>
+                <Check aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
             </button>
           ))}

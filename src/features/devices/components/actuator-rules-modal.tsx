@@ -21,12 +21,13 @@ import type {
     Actuator,
     ActuatorRule,
     RuleSensor,
+    RuleActuator,
     RuleConditionInput,
     Sensor,
 } from "../types/device";
 import {
     getActuatorRules,
-    getRuleSensors,
+    getRuleOptions,
     createActuatorRule,
     updateActuatorRule,
     deleteActuatorRule,
@@ -141,6 +142,7 @@ export default function ActuatorRulesModal({
 }: ActuatorRulesModalProps) {
     const [rules, setRules] = useState<ActuatorRule[]>([]);
     const [sensors, setSensors] = useState<RuleSensor[]>([]);
+    const [ruleActuators, setRuleActuators] = useState<RuleActuator[]>([]);
     const [loading, setLoading] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -164,37 +166,41 @@ export default function ActuatorRulesModal({
     const [formName, setFormName] = useState("");
     const [formMatchType, setFormMatchType] = useState<"All" | "Any">("All");
     const [formTargetState, setFormTargetState] = useState<boolean>(true);
+    const [formDelaySeconds, setFormDelaySeconds] = useState<number>(0);
     const [formIsEnabled, setFormIsEnabled] = useState<boolean>(true);
     const [formConditions, setFormConditions] = useState<RuleConditionInput[]>([
         { sensorId: 0, operator: ">=", threshold: 0 },
     ]);
 
+    const actuatorId = actuator?.id;
+
     const loadData = useCallback(async () => {
-        if (!actuator) return;
+        if (!actuatorId) return;
         setLoading(true);
         setError(null);
         try {
-            const [rulesData, sensorsData] = await Promise.all([
-                getActuatorRules(actuator.id),
-                getRuleSensors(actuator.id),
+            const [rulesData, optionsData] = await Promise.all([
+                getActuatorRules(actuatorId),
+                getRuleOptions(actuatorId),
             ]);
             setRules(rulesData);
-            setSensors(sensorsData);
+            setSensors(optionsData.sensors || []);
+            setRuleActuators(optionsData.actuators || []);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : "Failed to load rules");
         } finally {
             setLoading(false);
         }
-    }, [actuator]);
+    }, [actuatorId]);
 
     useEffect(() => {
-        if (isOpen && actuator) {
+        if (isOpen && actuatorId) {
             setView("list");
             setEditingRuleId(null);
             setDeletingRuleId(null);
             loadData();
         }
-    }, [isOpen, actuator, loadData]);
+    }, [isOpen, actuatorId, loadData]);
 
     // Group rule sensors: own device sensors first, then shared sensors grouped by device name
     const ownSensors = useMemo(() => {
@@ -225,6 +231,18 @@ export default function ActuatorRulesModal({
         return (own || sensors[0]).id;
     }, [sensors]);
 
+    const getDefaultActuatorId = useCallback(() => {
+        if (ruleActuators.length === 0) return 0;
+        const own = ruleActuators.find((a) => a.isOwnDevice);
+        return (own || ruleActuators[0]).id;
+    }, [ruleActuators]);
+
+    const getActuatorLabel = (id: number) => {
+        const found = ruleActuators.find((a) => a.id === id);
+        if (!found) return `Actuator #${id}`;
+        return found.isOwnDevice ? found.name : `${found.name} (${found.deviceName})`;
+    };
+
     if (!isOpen || !actuator) return null;
 
     const handleOpenCreate = () => {
@@ -232,10 +250,13 @@ export default function ActuatorRulesModal({
         setFormName("");
         setFormMatchType("All");
         setFormTargetState(true);
+        setFormDelaySeconds(0);
         setFormIsEnabled(true);
-        setFormConditions([
-            { sensorId: defaultSensorId, operator: ">=", threshold: 0 },
-        ]);
+        setFormConditions(
+            defaultSensorId > 0
+                ? [{ sensorId: defaultSensorId, operator: ">=", threshold: 0 }]
+                : [{ actuatorId: getDefaultActuatorId(), state: "On" }]
+        );
         setFormError(null);
         setView("create");
     };
@@ -245,13 +266,14 @@ export default function ActuatorRulesModal({
         setFormName(rule.name);
         setFormMatchType(rule.matchType?.toLowerCase() === "any" ? "Any" : "All");
         setFormTargetState(rule.targetState);
+        setFormDelaySeconds(rule.delaySeconds ?? 0);
         setFormIsEnabled(rule.isEnabled);
         setFormConditions(
-            rule.conditions.map((c) => ({
-                sensorId: c.sensorId,
-                operator: c.operator,
-                threshold: c.threshold,
-            }))
+            rule.conditions.map((c) =>
+                c.actuatorId != null
+                    ? { actuatorId: c.actuatorId, state: c.state ?? "On" }
+                    : { sensorId: c.sensorId, operator: c.operator, threshold: c.threshold }
+            )
         );
         setFormError(null);
         setView("edit");
@@ -283,6 +305,18 @@ export default function ActuatorRulesModal({
         });
     };
 
+    const handleConditionKindChange = (index: number, kind: "sensor" | "actuator") => {
+        setFormConditions((prev) => {
+            const next = [...prev];
+            if (kind === "actuator") {
+                next[index] = { actuatorId: getDefaultActuatorId(), state: "On" };
+            } else {
+                next[index] = { sensorId: getDefaultSensorId(), operator: ">=", threshold: 0 };
+            }
+            return next;
+        });
+    };
+
     const handleSaveRule = async (e: React.FormEvent) => {
         e.preventDefault();
         setFormError(null);
@@ -297,36 +331,62 @@ export default function ActuatorRulesModal({
             return;
         }
 
+        const delayInt = Number(formDelaySeconds);
+        if (!Number.isInteger(delayInt) || delayInt < 0 || delayInt > 3600) {
+            setFormError("Delay must be between 0 and 3600 seconds.");
+            return;
+        }
+
         if (formConditions.length === 0 || formConditions.length > 5) {
             setFormError("Rules must contain between 1 and 5 conditions.");
             return;
         }
 
+        const seenSensor = new Set<string>();
+        const seenActuators = new Set<number>();
+
         for (let i = 0; i < formConditions.length; i++) {
             const c = formConditions[i];
-            if (!c.sensorId || c.sensorId <= 0) {
-                setFormError(`Condition #${i + 1} has an invalid sensor selected.`);
-                return;
+            if (c.actuatorId != null) {
+                if (!c.actuatorId || c.actuatorId <= 0) {
+                    setFormError(`Condition #${i + 1} has an invalid actuator selected.`);
+                    return;
+                }
+                const st = (c.state || "").toLowerCase();
+                if (st !== "on" && st !== "off") {
+                    setFormError(`Condition #${i + 1} state must be On or Off.`);
+                    return;
+                }
+                if (seenActuators.has(Number(c.actuatorId))) {
+                    setFormError("The same actuator cannot be watched twice in one rule.");
+                    return;
+                }
+                seenActuators.add(Number(c.actuatorId));
+            } else {
+                if (!c.sensorId || c.sensorId <= 0) {
+                    setFormError(`Condition #${i + 1} has an invalid sensor selected.`);
+                    return;
+                }
+                if (c.threshold === null || c.threshold === undefined || isNaN(Number(c.threshold))) {
+                    setFormError(`Condition #${i + 1} must have a valid numeric threshold.`);
+                    return;
+                }
+                if (c.threshold < -9999999.999 || c.threshold > 9999999.999) {
+                    setFormError(`Condition #${i + 1} threshold must be between -9,999,999.999 and 9,999,999.999.`);
+                    return;
+                }
+                const decPart = String(c.threshold).split(".")[1];
+                if (decPart && decPart.length > 3) {
+                    setFormError(`Condition #${i + 1} threshold can have at most 3 decimal places.`);
+                    return;
+                }
+                const key = `${c.sensorId}_${c.operator}_${c.threshold}`;
+                if (seenSensor.has(key)) {
+                    setFormError("A rule cannot contain duplicate conditions.");
+                    return;
+                }
+                seenSensor.add(key);
             }
-            if (isNaN(Number(c.threshold))) {
-                setFormError(`Condition #${i + 1} must have a valid numeric threshold.`);
-                return;
-            }
-            if (c.threshold < -9999999.999 || c.threshold > 9999999.999) {
-                setFormError(`Condition #${i + 1} threshold must be between -9,999,999.999 and 9,999,999.999.`);
-                return;
-            }
-        }
-
-        // Check for duplicate conditions
-        const seen = new Set<string>();
-        for (const c of formConditions) {
-            const key = `${c.sensorId}_${c.operator}_${c.threshold}`;
-            if (seen.has(key)) {
-                setFormError("A rule cannot contain duplicate conditions.");
-                return;
-            }
-            seen.add(key);
         }
 
         setActionLoading(true);
@@ -335,12 +395,20 @@ export default function ActuatorRulesModal({
                 name: trimmedName,
                 matchType: formMatchType,
                 targetState: formTargetState,
+                delaySeconds: delayInt,
                 isEnabled: formIsEnabled,
-                conditions: formConditions.map((c) => ({
-                    sensorId: Number(c.sensorId),
-                    operator: c.operator,
-                    threshold: Number(c.threshold),
-                })),
+                conditions: formConditions.map((c) =>
+                    c.actuatorId != null
+                        ? {
+                              actuatorId: Number(c.actuatorId),
+                              state: c.state?.toLowerCase() === "off" ? "Off" : "On",
+                          }
+                        : {
+                              sensorId: Number(c.sensorId),
+                              operator: c.operator || ">=",
+                              threshold: Number(c.threshold),
+                          }
+                ),
             };
 
             if (view === "create") {
@@ -353,11 +421,18 @@ export default function ActuatorRulesModal({
             setView("list");
 
             // Evaluate if conditions are met to conditionally apply targetState to current state
-            const conditionsMet = await checkIfRuleConditionsMet(
-                payload.conditions,
-                payload.matchType,
-                sensorsList
+            const sensorConditions = payload.conditions.filter(
+                (c): c is { sensorId: number; operator: string; threshold: number } =>
+                    "sensorId" in c && c.sensorId != null
             );
+            const conditionsMet =
+                sensorConditions.length > 0
+                    ? await checkIfRuleConditionsMet(
+                          sensorConditions,
+                          payload.matchType,
+                          sensorsList
+                      )
+                    : false;
 
             if (conditionsMet && payload.isEnabled) {
                 onRulesChanged?.(payload.targetState);
@@ -389,30 +464,43 @@ export default function ActuatorRulesModal({
     const handleQuickToggleEnabled = async (rule: ActuatorRule) => {
         if (!canManage) return;
         setActionLoading(true);
+        setError(null);
         try {
             const nextEnabled = !rule.isEnabled;
+            const mappedConditions = rule.conditions.map((c) =>
+                c.actuatorId != null
+                    ? {
+                          actuatorId: c.actuatorId,
+                          state: c.state ?? "On",
+                      }
+                    : {
+                          sensorId: c.sensorId,
+                          operator: c.operator,
+                          threshold: c.threshold,
+                      }
+            );
             await updateActuatorRule(actuator.id, rule.id, {
                 name: rule.name,
                 matchType: rule.matchType,
                 targetState: rule.targetState,
+                delaySeconds: rule.delaySeconds ?? 0,
                 isEnabled: nextEnabled,
-                conditions: rule.conditions.map((c) => ({
-                    sensorId: c.sensorId,
-                    operator: c.operator,
-                    threshold: c.threshold,
-                })),
+                conditions: mappedConditions,
             });
             await loadData();
             if (nextEnabled) {
-                const conditionsMet = await checkIfRuleConditionsMet(
-                    rule.conditions.map((c) => ({
-                        sensorId: c.sensorId,
-                        operator: c.operator,
-                        threshold: c.threshold,
-                    })),
-                    rule.matchType,
-                    sensorsList
+                const sensorConditions = mappedConditions.filter(
+                    (c): c is { sensorId: number; operator: string; threshold: number } =>
+                        c.sensorId != null && c.operator != null && c.threshold != null
                 );
+                const conditionsMet =
+                    sensorConditions.length > 0
+                        ? await checkIfRuleConditionsMet(
+                              sensorConditions,
+                              rule.matchType,
+                              sensorsList
+                          )
+                        : false;
                 if (conditionsMet) {
                     onRulesChanged?.(rule.targetState);
                 } else {
@@ -680,13 +768,15 @@ export default function ActuatorRulesModal({
                                                         >
                                                             <span className="h-1.5 w-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3]" />
                                                             <span className="font-medium">
-                                                                {getSensorLabel(c.sensorId)}
+                                                                {c.actuatorId != null
+                                                                    ? getActuatorLabel(c.actuatorId)
+                                                                    : getSensorLabel(c.sensorId ?? 0)}
                                                             </span>
                                                             <span className="font-mono font-bold text-[#004C4B] dark:text-[#00E5A3]">
-                                                                {c.operator}
+                                                                {c.actuatorId != null ? "==" : c.operator}
                                                             </span>
                                                             <span className="font-semibold">
-                                                                {c.threshold}
+                                                                {c.actuatorId != null ? c.state : c.threshold}
                                                             </span>
                                                         </div>
                                                     ))}
@@ -798,21 +888,43 @@ export default function ActuatorRulesModal({
                                 </div>
                             </div>
 
-                            {/* Is Enabled */}
-                            <div className="flex items-center gap-2 pt-1">
-                                <input
-                                    type="checkbox"
-                                    id="form-rule-enabled"
-                                    checked={formIsEnabled}
-                                    onChange={(e) => setFormIsEnabled(e.target.checked)}
-                                    className="h-4 w-4 rounded border-gray-300 text-[#004C4B] focus:ring-[#004C4B] cursor-pointer"
-                                />
-                                <label
-                                    htmlFor="form-rule-enabled"
-                                    className="text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer"
-                                >
-                                    Enable this rule immediately
-                                </label>
+                            {/* Delay Seconds & Is Enabled */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                                <div className="space-y-1.5">
+                                    <label
+                                        htmlFor="form-rule-delay"
+                                        className="text-xs font-semibold text-gray-700 dark:text-gray-300"
+                                    >
+                                        Delay (seconds, 0–3600)
+                                    </label>
+                                    <input
+                                        id="form-rule-delay"
+                                        type="number"
+                                        min={0}
+                                        max={3600}
+                                        step={1}
+                                        value={formDelaySeconds}
+                                        onChange={(e) => setFormDelaySeconds(Number(e.target.value) || 0)}
+                                        className="w-full text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#121214] px-3 py-2 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-[#004C4B]"
+                                    />
+                                </div>
+
+                                {/* Is Enabled */}
+                                <div className="flex items-center gap-2 pb-2">
+                                    <input
+                                        type="checkbox"
+                                        id="form-rule-enabled"
+                                        checked={formIsEnabled}
+                                        onChange={(e) => setFormIsEnabled(e.target.checked)}
+                                        className="h-4 w-4 rounded border-gray-300 text-[#004C4B] focus:ring-[#004C4B] cursor-pointer"
+                                    />
+                                    <label
+                                        htmlFor="form-rule-enabled"
+                                        className="text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer"
+                                    >
+                                        Enable this rule immediately
+                                    </label>
+                                </div>
                             </div>
 
                             {/* Conditions Header */}
@@ -835,30 +947,103 @@ export default function ActuatorRulesModal({
 
                                 {/* Conditions List */}
                                 <div className="space-y-2.5">
-                                    {sensors.length === 0 && (
+                                    {sensors.length === 0 && ruleActuators.length === 0 && (
                                         <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                                             <AlertCircle size={16} className="shrink-0 mt-0.5" />
                                             <div>
-                                                <p className="font-semibold">No Rule Sensors Available</p>
+                                                <p className="font-semibold">No Rule Options Available</p>
                                                 <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
-                                                    No sensors are attached to this device, and no other devices on this farm are currently sharing sensors. Auto rules require at least one available sensor.
+                                                    No sensors or watchable actuators are available for this rule.
                                                 </p>
                                             </div>
                                         </div>
                                     )}
 
                                     {formConditions.map((cond, idx) => {
-                                        const selectedSensor = sensors.find((s) => s.id === Number(cond.sensorId));
+                                        const isActuatorCond = cond.actuatorId != null;
+                                        const selectedSensor = !isActuatorCond
+                                            ? sensors.find((s) => s.id === Number(cond.sensorId))
+                                            : undefined;
                                         return (
                                             <div
                                                 key={idx}
                                                 className="space-y-2 rounded-xl bg-gray-50/70 dark:bg-[#1A1A1E]/80 p-2.5 border border-gray-200 dark:border-gray-700"
                                             >
+                                                {ruleActuators.length > 0 && (
+                                                    <div className="flex items-center gap-2 text-[11px]">
+                                                        <span className="text-gray-500 dark:text-gray-400">Type:</span>
+                                                        <div className="inline-flex rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#121214] p-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => isActuatorCond && handleConditionKindChange(idx, "sensor")}
+                                                                className={`px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer ${!isActuatorCond
+                                                                    ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
+                                                                    : "text-gray-500 dark:text-gray-400"
+                                                                    }`}
+                                                            >
+                                                                Sensor
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => !isActuatorCond && handleConditionKindChange(idx, "actuator")}
+                                                                className={`px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer ${isActuatorCond
+                                                                    ? "bg-[#004C4B] text-white dark:bg-[#00E5A3] dark:text-[#001A1A]"
+                                                                    : "text-gray-500 dark:text-gray-400"
+                                                                    }`}
+                                                            >
+                                                                Actuator
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {isActuatorCond ? (
+                                                    <div className="grid grid-cols-[1fr_90px_auto] gap-2 items-center">
+                                                        <select
+                                                            value={cond.actuatorId ?? 0}
+                                                            onChange={(e) =>
+                                                                handleConditionChange(
+                                                                    idx,
+                                                                    "actuatorId",
+                                                                    Number(e.target.value)
+                                                                )
+                                                            }
+                                                            className="w-full text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#121214] px-2.5 py-1.5 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-[#004C4B]"
+                                                        >
+                                                            {ruleActuators.map((a) => (
+                                                                <option key={a.id} value={a.id}>
+                                                                    {a.name} ({a.actuatorType}) {!a.isOwnDevice ? `— ${a.deviceName}` : ""}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        <select
+                                                            value={cond.state ?? "On"}
+                                                            onChange={(e) =>
+                                                                handleConditionChange(idx, "state", e.target.value)
+                                                            }
+                                                            className="text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#121214] px-2 py-1.5 text-gray-800 dark:text-gray-100 font-semibold focus:outline-none focus:ring-1 focus:ring-[#004C4B]"
+                                                        >
+                                                            <option value="On">On</option>
+                                                            <option value="Off">Off</option>
+                                                        </select>
+                                                        <div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveCondition(idx)}
+                                                                disabled={formConditions.length <= 1}
+                                                                className="p-1.5 text-gray-400 hover:text-red-500 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                                                                title="Remove condition"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
                                                 <div className="grid grid-cols-[1fr_auto_100px_auto] gap-2 items-center">
                                                     {/* Sensor Selection */}
                                                     <div>
                                                         <select
-                                                            value={cond.sensorId}
+                                                            value={cond.sensorId ?? 0}
                                                             onChange={(e) =>
                                                                 handleConditionChange(
                                                                     idx,
@@ -901,7 +1086,7 @@ export default function ActuatorRulesModal({
                                                     {/* Operator Selection */}
                                                     <div>
                                                         <select
-                                                            value={cond.operator}
+                                                            value={cond.operator ?? ">="}
                                                             onChange={(e) =>
                                                                 handleConditionChange(
                                                                     idx,
@@ -926,7 +1111,7 @@ export default function ActuatorRulesModal({
                                                             step="0.001"
                                                             min="-9999999.999"
                                                             max="9999999.999"
-                                                            value={cond.threshold}
+                                                            value={cond.threshold ?? ""}
                                                             onChange={(e) =>
                                                                 handleConditionChange(
                                                                     idx,
@@ -958,6 +1143,7 @@ export default function ActuatorRulesModal({
                                                         </button>
                                                     </div>
                                                 </div>
+                                                )}
 
                                                 {/* Selected Sensor Information Badge Strip with live condition evaluation */}
                                                 {selectedSensor && (() => {
@@ -1038,7 +1224,7 @@ export default function ActuatorRulesModal({
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={actionLoading || sensors.length === 0}
+                                    disabled={actionLoading || (sensors.length === 0 && ruleActuators.length === 0)}
                                     className="px-5 py-2 rounded-xl bg-[#004C4B] dark:bg-[#00E5A3] text-white dark:text-[#001A1A] text-xs font-semibold hover:opacity-90 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                                 >
                                     {actionLoading ? (

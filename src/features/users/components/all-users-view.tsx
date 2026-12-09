@@ -7,7 +7,6 @@ import {
     ChevronLeft,
     ChevronRight,
     AlertCircle,
-    Loader2,
     Users,
     UserCog,
     MoreVertical,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAllUsers } from "../hooks/use-all-users";
 import UserCard from "./user-card";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { UserDetails } from "../types/user.types";
 import type { UserProfile } from "@/features/auth/types/auth.types";
 
@@ -31,22 +31,20 @@ function RoleBadge({ role }: { role: string }) {
     const r = role?.toLowerCase();
     if (r === "superadmin") {
         return (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-[#004C4B] text-white dark:bg-[#007A78]">
-                <UserCog size={12} />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--color-primary)] text-white dark:bg-[var(--color-primary-teal-medium)]">
                 SuperAdmin
             </span>
         );
     }
     if (r === "admin") {
         return (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-[#004C4B] text-white dark:bg-[#007A78]">
-                <UserCog size={12} />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--color-primary)] text-white dark:bg-[var(--color-primary-teal-medium)]">
                 Admin
             </span>
         );
     }
     return (
-        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--foreground)]">
             {role || "Farmer"}
         </span>
     );
@@ -78,7 +76,7 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
     const [viewingUser, setViewingUser] = useState<UserDetails | null>(null);
     const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
-    // Close action menu when clicking outside
+    // Close action menu when clicking outside or pressing Escape
     useEffect(() => {
         if (openMenuId === null) return;
         function handleClickOutside(e: MouseEvent) {
@@ -89,8 +87,17 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                 setOpenMenuId(null);
             }
         }
+        function handleKeyDown(e: KeyboardEvent) {
+            if (e.key === "Escape") {
+                setOpenMenuId(null);
+            }
+        }
         document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
     }, [openMenuId]);
 
     const activeFilterValue = isActive === undefined ? "" : String(isActive);
@@ -141,11 +148,11 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
             {/* Top Bar: Search, Role Filter, Status Filter, Email Verified Filter, and Reset */}
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5 flex-1">
-                    {/* Search Input Pill */}
+                    {/* Search Input */}
                     <div className="relative flex-1 min-w-[220px] max-w-sm">
                         <Search
-                            size={16}
-                            className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                            size={15}
+                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                         />
                         <input
                             type="text"
@@ -153,82 +160,82 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Search by name, username or email"
-                            className="w-full rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-10 pr-4 py-2.5 text-sm text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition"
+                            className="w-full h-10 rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-9 pr-3.5 text-sm text-[var(--foreground)] placeholder:text-[var(--text-hint)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors"
                         />
                     </div>
 
-                    {/* Role Filter Pill */}
+                    {/* Role Filter */}
                     <div className="relative min-w-[140px]">
                         <UserCog
                             size={15}
-                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                         />
                         <select
                             value={role}
                             onChange={(e) => setRole(e.target.value)}
                             aria-label="Filter by role"
-                            className="w-full appearance-none rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-9 pr-8 py-2.5 text-sm text-gray-600 dark:text-gray-300 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
+                            className="w-full h-10 appearance-none rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-8 pr-8 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors cursor-pointer"
                         >
                             <option value="">All Roles</option>
                             <option value="SuperAdmin">SuperAdmin</option>
                             <option value="Admin">Admin</option>
                             <option value="Farmer">Farmer</option>
                         </select>
-                        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] text-xs">
                             ▾
                         </span>
                     </div>
 
-                    {/* Status Filter Pill */}
+                    {/* Status Filter */}
                     <div className="relative min-w-[140px]">
                         <ShieldCheck
                             size={15}
-                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                         />
                         <select
                             value={activeFilterValue}
                             onChange={(e) => handleActiveFilterChange(e.target.value)}
                             aria-label="Filter by status"
-                            className="w-full appearance-none rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-9 pr-8 py-2.5 text-sm text-gray-600 dark:text-gray-300 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
+                            className="w-full h-10 appearance-none rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-8 pr-8 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors cursor-pointer"
                         >
                             <option value="">All Status</option>
                             <option value="true">Active</option>
                             <option value="false">Inactive</option>
                         </select>
-                        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] text-xs">
                             ▾
                         </span>
                     </div>
 
-                    {/* Email Verified Filter Pill */}
+                    {/* Email Verified Filter */}
                     <div className="relative min-w-[155px]">
                         <Mail
                             size={15}
-                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                         />
                         <select
                             value={emailVerifiedFilterValue}
                             onChange={(e) => handleVerifiedFilterChange(e.target.value)}
                             aria-label="Filter by email verification"
-                            className="w-full appearance-none rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-9 pr-8 py-2.5 text-sm text-gray-600 dark:text-gray-300 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
+                            className="w-full h-10 appearance-none rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-8 pr-8 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors cursor-pointer"
                         >
                             <option value="">All Email</option>
                             <option value="true">Verified</option>
                             <option value="false">Unverified</option>
                         </select>
-                        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] text-xs">
                             ▾
                         </span>
                     </div>
 
-                    {/* Reset Button Pill */}
+                    {/* Reset Button */}
                     {hasFilters && (
                         <button
                             type="button"
                             onClick={resetFilters}
-                            className="inline-flex items-center gap-2 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] px-5 py-2.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#1A1A1E] transition cursor-pointer"
+                            className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                         >
-                            <RotateCcw size={15} className="text-gray-400" />
+                            <RotateCcw size={14} className="text-[var(--text-hint)]" />
                             <span>Reset</span>
                         </button>
                     )}
@@ -240,7 +247,7 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                         type="button"
                         onClick={refetch}
                         disabled={loading}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] px-4 py-2.5 text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 hover:border-[#004C4B] dark:hover:border-[#00E5A3] transition cursor-pointer shadow-2xs"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                         title="Reload users"
                     >
                         <RotateCcw size={14} className={loading ? "animate-spin" : ""} />
@@ -257,130 +264,144 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                 </div>
             )}
 
-            {/* Table Header Pill */}
-            <div className="hidden md:grid md:grid-cols-12 items-center rounded-full bg-[#DCE7E1] dark:bg-[#142623] border border-[#004C4B]/30 dark:border-[#00E5A3]/30 px-6 py-3 text-xs sm:text-sm font-semibold text-[#004C4B] dark:text-[#00E5A3]">
-                <div className="col-span-1 text-center">#</div>
-                <div className="col-span-3 text-center">User Details</div>
-                <div className="col-span-3 text-center">Email</div>
-                <div className="col-span-2 text-center">Role</div>
-                <div className="col-span-2 text-center">Status</div>
-                <div className="col-span-1 text-center">Action</div>
-            </div>
-
-            {/* Loading State */}
-            {loading ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                    <Loader2 size={24} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
-                    <span>Loading users...</span>
+            {/* Table Container */}
+            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] overflow-visible">
+                {/* Table Header */}
+                <div className="hidden md:grid md:grid-cols-12 items-center bg-[var(--surface-muted)] border-b border-[var(--border)] px-5 py-3 text-xs font-semibold text-[var(--text-hint)] uppercase tracking-wider rounded-t-xl">
+                    <div className="col-span-1 text-center">#</div>
+                    <div className="col-span-3">User Details</div>
+                    <div className="col-span-3">Email</div>
+                    <div className="col-span-2">Role</div>
+                    <div className="col-span-2">Status</div>
+                    <div className="col-span-1 text-right">Action</div>
                 </div>
-            ) : users.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-800 bg-white/70 dark:bg-[#0D0D0D] py-12 text-center space-y-2">
-                    <Users size={28} className="mx-auto text-gray-400" />
-                    <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                        {hasFilters ? "No users match your filters." : "No users found."}
-                    </p>
-                    {hasFilters && (
-                        <button
-                            type="button"
-                            onClick={resetFilters}
-                            className="text-xs text-[#004C4B] dark:text-[#00E5A3] underline cursor-pointer hover:opacity-80 transition"
-                        >
-                            Clear filters
-                        </button>
-                    )}
-                </div>
-            ) : (
-                <div className="space-y-3">
-                    {users.map((user, index) => {
-                        const rowNumber = (page - 1) * pageSize + index + 1;
-                        const isMenuOpen = openMenuId === user.id;
 
-                        return (
-                            <div
-                                key={user.id}
-                                className="relative grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 rounded-2xl md:rounded-full bg-white dark:bg-[#121214] border border-gray-100 dark:border-gray-800 px-5 md:px-6 py-3.5 shadow-2xs hover:border-[#004C4B]/40 dark:hover:border-[#00E5A3]/40 transition text-sm"
+                {/* Loading State */}
+                {loading ? (
+                    <div className="divide-y divide-[var(--border)]">
+                        {Array.from({ length: 6 }).map((_, idx) => (
+                            <div key={idx} className="flex items-center justify-between gap-4 px-4 py-3.5">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+                                    <div className="space-y-1.5 flex-1 max-w-[240px]">
+                                        <Skeleton className="h-4 w-36" />
+                                        <Skeleton className="h-3 w-44" />
+                                    </div>
+                                </div>
+                                <Skeleton className="hidden sm:block h-5 w-20 rounded-full" />
+                                <Skeleton className="hidden md:block h-5 w-16 rounded-full" />
+                                <Skeleton className="h-8 w-8 rounded-lg shrink-0" />
+                            </div>
+                        ))}
+                    </div>
+                ) : users.length === 0 ? (
+                    <div className="py-12 text-center space-y-2">
+                        <Users size={26} className="mx-auto text-[var(--text-hint)]" />
+                        <p className="text-sm font-medium text-[var(--foreground)]">
+                            {hasFilters ? "No users match your filters." : "No users found."}
+                        </p>
+                        {hasFilters && (
+                            <button
+                                type="button"
+                                onClick={resetFilters}
+                                className="text-xs text-[var(--text-heading)] underline cursor-pointer hover:opacity-80 transition"
                             >
-                                {/* # */}
-                                <div className="md:col-span-1 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">#</span>
-                                    <span className="text-gray-700 dark:text-gray-300 font-medium">
-                                        {rowNumber}
-                                    </span>
-                                </div>
+                                Clear filters
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    <div className="divide-y divide-[var(--border)]">
+                        {users.map((user, index) => {
+                            const rowNumber = (page - 1) * pageSize + index + 1;
+                            const isMenuOpen = openMenuId === user.id;
 
-                                {/* User Details */}
-                                <div className="md:col-span-3 flex md:justify-center items-center justify-between min-w-0">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        User Details
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewingUser(user)}
-                                        className="flex items-center gap-2.5 font-medium text-gray-800 dark:text-gray-100 hover:text-[#004C4B] dark:hover:text-[#00E5A3] hover:underline truncate max-w-full cursor-pointer text-left"
-                                    >
-                                        <div className="w-7 h-7 rounded-full bg-[#E8F2EF] dark:bg-[#102A27] text-[#004C4B] dark:text-[#00E5A3] flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
-                                            {user.profilePictureUrl ? (
-                                                // eslint-disable-next-line @next/next/no-img-element
-                                                <img
-                                                    src={user.profilePictureUrl}
-                                                    alt={user.firstName}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                            ) : (
-                                                user.firstName?.[0]?.toUpperCase() || user.userName?.[0]?.toUpperCase() || "U"
-                                            )}
-                                        </div>
-                                        <div className="truncate">
-                                            <p className="truncate font-semibold text-gray-900 dark:text-gray-100">
-                                                {user.firstName} {user.lastName}
-                                            </p>
-                                            <p className="text-[11px] text-gray-400 dark:text-gray-500 font-normal truncate">
-                                                @{user.userName}
-                                            </p>
-                                        </div>
-                                    </button>
-                                </div>
+                            return (
+                                <div
+                                    key={user.id}
+                                    className="relative grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 px-4 md:px-5 py-3.5 hover:bg-[var(--surface-muted)]/60 transition-colors text-sm"
+                                >
+                                    {/* # */}
+                                    <div className="md:col-span-1 flex md:justify-center items-center justify-between">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">#</span>
+                                        <span className="font-mono text-xs text-[var(--text-hint)]">
+                                            {rowNumber}
+                                        </span>
+                                    </div>
 
-                                {/* Email */}
-                                <div className="md:col-span-3 flex md:justify-center items-center justify-between min-w-0">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Email
-                                    </span>
-                                    <span
-                                        className="text-gray-600 dark:text-gray-300 truncate max-w-full"
-                                        title={user.email}
-                                    >
-                                        {user.email}
-                                    </span>
-                                </div>
+                                    {/* User Details */}
+                                    <div className="md:col-span-3 flex items-center justify-between md:justify-start min-w-0 pr-2">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            User Details
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewingUser(user)}
+                                            className="flex items-center gap-2.5 font-medium text-[var(--foreground)] hover:text-[var(--text-heading)] hover:underline truncate max-w-full cursor-pointer text-left"
+                                        >
+                                            <div className="w-7 h-7 rounded-full bg-[var(--color-fertigating-bg-light)] dark:bg-[var(--color-fertigating-bg-dark)] text-[var(--text-heading)] flex items-center justify-center font-semibold text-xs shrink-0 overflow-hidden">
+                                                {user.profilePictureUrl ? (
+                                                    // eslint-disable-next-line @next/next/no-img-element
+                                                    <img
+                                                        src={user.profilePictureUrl}
+                                                        alt={user.firstName}
+                                                        className="w-full h-full object-cover"
+                                                    />
+                                                ) : (
+                                                    user.firstName?.[0]?.toUpperCase() || user.userName?.[0]?.toUpperCase() || "U"
+                                                )}
+                                            </div>
+                                            <div className="truncate">
+                                                <p className="truncate font-medium text-[var(--foreground)]">
+                                                    {user.firstName} {user.lastName}
+                                                </p>
+                                                <p className="text-[11px] font-mono text-[var(--text-hint)] font-normal truncate">
+                                                    @{user.userName}
+                                                </p>
+                                            </div>
+                                        </button>
+                                    </div>
 
-                                {/* Role */}
-                                <div className="md:col-span-2 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Role
-                                    </span>
-                                    <RoleBadge role={user.role} />
-                                </div>
+                                    {/* Email */}
+                                    <div className="md:col-span-3 flex items-center justify-between md:justify-start min-w-0 pr-2">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Email
+                                        </span>
+                                        <span
+                                            className="text-[var(--text-hint)] truncate max-w-full"
+                                            title={user.email}
+                                        >
+                                            {user.email}
+                                        </span>
+                                    </div>
 
-                                {/* Status */}
-                                <div className="md:col-span-2 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Status
-                                    </span>
-                                    <span
-                                        className={`inline-flex items-center justify-center rounded-full px-4 py-0.5 text-xs font-medium border ${
-                                            user.isActive
-                                                ? "bg-[#DCE7E1] dark:bg-[#142623] border-[#004C4B]/30 dark:border-[#00E5A3]/30 text-[#004C4B] dark:text-[#00E5A3]"
-                                                : "bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400"
-                                        }`}
-                                    >
-                                        {user.isActive ? "Active" : "Inactive"}
-                                    </span>
-                                </div>
+                                    {/* Role */}
+                                    <div className="md:col-span-2 flex items-center justify-between md:justify-start">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Role
+                                        </span>
+                                        <RoleBadge role={user.role} />
+                                    </div>
+
+                                    {/* Status */}
+                                    <div className="md:col-span-2 flex items-center justify-between md:justify-start">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Status
+                                        </span>
+                                        <span
+                                            className={`inline-flex items-center justify-center rounded-md px-2.5 py-0.5 text-xs font-medium border ${
+                                                user.isActive
+                                                    ? "bg-[var(--color-badge-active-bg)] dark:bg-[var(--color-badge-active-bg-dark)] border-transparent text-[var(--color-badge-active-text)] dark:text-[var(--color-badge-active-text-dark)]"
+                                                    : "bg-[var(--surface-muted)] border-[var(--border)] text-[var(--text-hint)]"
+                                            }`}
+                                        >
+                                            {user.isActive ? "Active" : "Inactive"}
+                                        </span>
+                                    </div>
 
                                 {/* Action */}
-                                <div className="md:col-span-1 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
+                                <div className="md:col-span-1 flex md:justify-end items-center justify-between">
+                                    <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
                                         Action
                                     </span>
                                     <div
@@ -395,20 +416,27 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                                                 )
                                             }
                                             aria-label={`Actions for ${user.firstName}`}
-                                            className="p-1.5 rounded-full text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                                            aria-expanded={isMenuOpen}
+                                            aria-haspopup="menu"
+                                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-hint)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
                                         >
-                                            <MoreVertical size={16} />
+                                            <MoreVertical size={15} />
                                         </button>
 
                                         {isMenuOpen && (
-                                            <div className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30">
+                                            <div
+                                                role="menu"
+                                                aria-label={`Actions for ${user.firstName}`}
+                                                className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-[var(--surface)] border border-[var(--card-border)] shadow-lg py-1.5 z-30"
+                                            >
                                                 <button
                                                     type="button"
+                                                    role="menuitem"
                                                     onClick={() => {
                                                         setOpenMenuId(null);
                                                         setViewingUser(user);
                                                     }}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors text-left cursor-pointer"
                                                 >
                                                     <Eye size={13} />
                                                     <span>View User Details</span>
@@ -422,13 +450,14 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                     })}
                 </div>
             )}
+            </div>
 
-            {/* Pagination Footer matching AllFarmsView */}
+            {/* Pagination Footer */}
             {!loading && totalCount > 0 && (
-                <div className="flex items-center justify-between pt-2 text-xs text-gray-500 dark:text-gray-400">
+                <div className="flex items-center justify-between pt-2 text-xs text-[var(--text-hint)]">
                     <span>
-                        Showing page <strong className="text-gray-700 dark:text-gray-200">{page}</strong> of{" "}
-                        <strong className="text-gray-700 dark:text-gray-200">{totalPages}</strong> ({totalCount}{" "}
+                        Showing page <strong className="text-[var(--foreground)]">{page}</strong> of{" "}
+                        <strong className="text-[var(--foreground)]">{totalPages}</strong> ({totalCount}{" "}
                         {totalCount === 1 ? "user" : "users"})
                     </span>
 
@@ -437,7 +466,7 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                             type="button"
                             onClick={() => setPage(Math.max(1, page - 1))}
                             disabled={page <= 1}
-                            className="inline-flex items-center gap-1 rounded-full border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition cursor-pointer disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
                         >
                             <ChevronLeft size={14} />
                             <span>Prev</span>
@@ -446,7 +475,7 @@ export default function AllUsersView({ currentUser }: AllUsersViewProps) {
                             type="button"
                             onClick={() => setPage(Math.min(totalPages, page + 1))}
                             disabled={page >= totalPages}
-                            className="inline-flex items-center gap-1 rounded-full border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition cursor-pointer disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
                         >
                             <span>Next</span>
                             <ChevronRight size={14} />

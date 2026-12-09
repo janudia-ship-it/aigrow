@@ -115,14 +115,14 @@ export function ProfileView({ user }: ProfileViewProps) {
   } = useForm<ProfileDetailsFormData>({
     resolver: zodResolver(profileDetailsSchema),
     defaultValues: {
-      firstName: user.firstName || "Olivia",
-      lastName: user.lastName || "Green",
-      userName: user.userName || "Olivia Green",
-      email: user.email || "olivia.green@example.com",
+      firstName: user.firstName || "",
+      lastName: user.lastName || "",
+      userName: user.userName || "",
+      email: user.email || "",
       countryCode: "+94",
       country: user.country || "LK",
-      phoneNumber: user.phoneNumber || "775443467",
-      address: user.address || "Galle, Sri Lanka",
+      phoneNumber: user.phoneNumber || "",
+      address: user.address || "",
     },
   });
 
@@ -274,47 +274,19 @@ export function ProfileView({ user }: ProfileViewProps) {
     "Olivia Green";
 
   return (
-    <div
-      className="min-h-screen bg-cover bg-center bg-no-repeat bg-fixed p-4 sm:p-6"
-      style={{
-        backgroundImage: "url('/Images/bg.png')",
-      }}
-    >
+    <div className="w-full space-y-6">
       <div className="space-y-6">
-        {/* ── Top Cover and Avatar Header Banner ── */}
-        <div className="relative overflow-hidden rounded-2xl bg-white shadow-xs border border-gray-100">
-          {/* Cover Landscape Image */}
-          <div className="relative h-44 sm:h-56 w-full overflow-hidden bg-emerald-100">
-            <Image
-              src="/Images/bg.png"
-              alt="Farm Landscape"
-              fill
-              className="object-cover object-center"
-              priority
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
-
-            {/* Edit Cover Button */}
-            <button
-              type="button"
-              aria-label="Edit cover photo"
-              className="absolute top-4 right-4 sm:bottom-4 sm:top-auto flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow-md backdrop-blur-xs transition hover:bg-white"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Profile Card Header Info */}
-          <div className="relative px-6 pb-6 pt-0">
-            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5 -mt-16 sm:-mt-14 mb-2">
+        {/* ── Top Profile Header ── */}
+        <div className="rounded-xl bg-[var(--surface)] shadow-[var(--shadow-card)] border border-[var(--card-border)] p-5 sm:p-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
               {/* Avatar with Camera badge */}
-              <div className="relative">
-                <div className="relative h-28 w-28 sm:h-32 sm:w-32 rounded-full border-4 border-white bg-white shadow-lg overflow-hidden">
+              <div className="relative shrink-0">
+                <div className="relative h-20 w-20 sm:h-24 sm:w-24 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] overflow-hidden">
                   <Image
                     src={
                       previewUrl ||
                       currentAvatarUrl ||
-                      "/Images/bg.png"
+                      "/Images/default image.jpg"
                     }
                     alt={displayName}
                     fill
@@ -327,7 +299,7 @@ export function ProfileView({ user }: ProfileViewProps) {
                   aria-label="Upload profile picture"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={profileLoading}
-                  className="absolute bottom-1 right-1 flex h-8 w-8 items-center justify-center rounded-full bg-white border border-gray-200 text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50"
+                  className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--foreground)] shadow-xs transition-colors hover:bg-[var(--surface-muted)] disabled:opacity-50 cursor-pointer"
                 >
                   <Camera className="h-4 w-4" />
                 </button>
@@ -350,26 +322,22 @@ export function ProfileView({ user }: ProfileViewProps) {
 
               {/* User Meta Information */}
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-xl sm:text-2xl font-bold text-[#004C4B]">
-                    {displayName}
-                  </h2>
-                </div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                <h2 className="text-xl sm:text-2xl font-semibold text-[var(--text-heading)]">
+                  {displayName}
+                </h2>
+                <p className="text-xs font-medium text-[var(--text-hint)] uppercase tracking-wider">
                   {user.role || "Farmer"}
                 </p>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 pt-0.5">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-gray-400" />
-                    {user.address || "Galle, Sri Lanka"}
-                  </span>
-                  <span className="text-gray-400">•</span>
-                  <span className="text-gray-600">
-                    {user.email || "olivia.green@example.com"}
-                  </span>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-hint)] pt-0.5">
+                  {user.address && (
+                    <>
+                      <span>{user.address}</span>
+                      <span>·</span>
+                    </>
+                  )}
+                  <span>{user.email || ""}</span>
                 </div>
               </div>
-            </div>
           </div>
         </div>
 

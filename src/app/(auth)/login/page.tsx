@@ -11,7 +11,7 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen w-full flex flex-col lg:flex-row bg-[var(--background)]">
       {/* Left side: Form */}
-      <div className="w-full lg:w-[48%] xl:w-[44%] min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[var(--background)]">
+      <div className="w-full lg:w-[48%] xl:w-[44%] min-h-screen flex items-center justify-center p-4 sm:p-6 bg-[var(--background)]">
         <Suspense fallback={null}>
           <LoginForm />
         </Suspense>

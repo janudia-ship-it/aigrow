@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
     Search,
     RotateCcw,
@@ -21,6 +21,7 @@ import { DEVICE_TYPES } from "../types/device";
 import { getAllFarmsClient } from "@/features/farms/services/farm-service";
 import type { Farm } from "@/features/farms/types/farm.types";
 import AddDeviceModal from "./add-device-modal";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const statusConfig: Record<
     string,
@@ -64,7 +65,6 @@ function formatLastSeen(dateStr: string | null): string {
 }
 
 export default function AllDevicesView() {
-    const router = useRouter();
     const {
         devices,
         page,
@@ -94,13 +94,13 @@ export default function AllDevicesView() {
 
     return (
         <div className="space-y-5">
-            {/* Top Filter Bar matching screenshot */}
+            {/* Top Filter Bar */}
             <div className="flex flex-wrap items-center gap-2.5">
-                {/* Search Pill */}
+                {/* Search Input */}
                 <div className="relative flex-1 min-w-[230px] max-w-sm">
                     <Search
-                        size={16}
-                        className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                        size={15}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                     />
                     <input
                         type="text"
@@ -108,15 +108,15 @@ export default function AllDevicesView() {
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search by device name or MAC address"
-                        className="w-full rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-10 pr-4 py-2.5 text-sm text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition"
+                        className="w-full h-10 rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-9 pr-3.5 text-sm text-[var(--foreground)] placeholder:text-[var(--text-hint)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors"
                     />
                 </div>
 
-                {/* Farm Filter Pill */}
+                {/* Farm Filter */}
                 <div className="relative min-w-[165px]">
                     <Sprout
                         size={15}
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                     />
                     <select
                         value={farmId ? String(farmId) : ""}
@@ -124,7 +124,7 @@ export default function AllDevicesView() {
                             setFarmId(e.target.value ? Number(e.target.value) : undefined)
                         }
                         aria-label="Filter by farm"
-                        className="w-full appearance-none rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-9 pr-8 py-2.5 text-sm text-gray-600 dark:text-gray-300 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
+                        className="w-full h-10 appearance-none rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-8 pr-8 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors cursor-pointer"
                     >
                         <option value="">All Farms</option>
                         {farms.map((f) => (
@@ -133,22 +133,22 @@ export default function AllDevicesView() {
                             </option>
                         ))}
                     </select>
-                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] text-xs">
                         ▾
                     </span>
                 </div>
 
-                {/* Device Type Filter Pill */}
+                {/* Device Type Filter */}
                 <div className="relative min-w-[165px]">
                     <Cpu
                         size={15}
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] pointer-events-none"
                     />
                     <select
                         value={deviceType}
                         onChange={(e) => setDeviceType(e.target.value)}
                         aria-label="Filter by device type"
-                        className="w-full appearance-none rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] pl-9 pr-8 py-2.5 text-sm text-gray-600 dark:text-gray-300 focus:border-[#004C4B] dark:focus:border-[#00E5A3] focus:outline-none transition cursor-pointer"
+                        className="w-full h-10 appearance-none rounded-lg border border-[var(--input-border)] bg-[var(--surface)] pl-8 pr-8 text-sm text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none transition-colors cursor-pointer"
                     >
                         <option value="">Device Type</option>
                         {DEVICE_TYPES.map((dt) => (
@@ -157,18 +157,18 @@ export default function AllDevicesView() {
                             </option>
                         ))}
                     </select>
-                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-hint)] text-xs">
                         ▾
                     </span>
                 </div>
 
-                {/* Reset Pill */}
+                {/* Reset Button */}
                 <button
                     type="button"
                     onClick={resetFilters}
-                    className="inline-flex items-center gap-2 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121214] px-5 py-2.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#1A1A1E] transition cursor-pointer"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                 >
-                    <RotateCcw size={15} className="text-gray-400" />
+                    <RotateCcw size={14} className="text-[var(--text-hint)]" />
                     <span>Reset</span>
                 </button>
 
@@ -177,10 +177,9 @@ export default function AllDevicesView() {
                     <button
                         type="button"
                         onClick={() => setIsAddDeviceOpen(true)}
-                        className="ml-auto inline-flex items-center gap-2 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"
+                        className="ml-auto inline-flex h-10 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-4 text-sm font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
                     >
-                        <Plus size={16} />
-                        <span>Add Device</span>
+                        Add Device
                     </button>
                 )}
             </div>
@@ -202,142 +201,148 @@ export default function AllDevicesView() {
                 </div>
             )}
 
-            {/* Table Header Pill */}
-            <div className="hidden md:grid md:grid-cols-12 items-center rounded-full bg-[#DCE7E1] dark:bg-[#142623] border border-[#004C4B]/30 dark:border-[#00E5A3]/30 px-6 py-3 text-xs sm:text-sm font-semibold text-[#004C4B] dark:text-[#00E5A3]">
-                <div className="col-span-1 text-center">#</div>
-                <div className="col-span-3 text-center">Device</div>
-                <div className="col-span-3 text-center">Farm / Location</div>
-                <div className="col-span-2 text-center">Device Type</div>
-                <div className="col-span-1 text-center">Status</div>
-                <div className="col-span-2 text-center">Last Seen</div>
-            </div>
-
-            {/* Loading / Empty / Rows */}
-            {loading ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                    <Loader2 size={24} className="animate-spin text-[#004C4B] dark:text-[#00E5A3]" />
-                    <span>Loading devices...</span>
+            {/* Table Container */}
+            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--surface)] overflow-hidden">
+                {/* Table Header */}
+                <div className="hidden md:grid md:grid-cols-12 items-center bg-[var(--surface-muted)] border-b border-[var(--border)] px-5 py-3 text-xs font-semibold text-[var(--text-hint)] uppercase tracking-wider">
+                    <div className="col-span-1 text-center">#</div>
+                    <div className="col-span-3">Device</div>
+                    <div className="col-span-3">Farm / Location</div>
+                    <div className="col-span-2">Device Type</div>
+                    <div className="col-span-1">Status</div>
+                    <div className="col-span-2 text-right">Last Seen</div>
                 </div>
-            ) : devices.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-800 bg-white/70 dark:bg-[#0D0D0D] py-12 text-center space-y-2">
-                    <Cpu size={28} className="mx-auto text-gray-400" />
-                    <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                        No devices found.
-                    </p>
-                    <p className="text-xs text-gray-400">
-                        Try adjusting your search or filter criteria.
-                    </p>
-                </div>
-            ) : (
-                <div className="space-y-3">
-                    {devices.map((device, index) => {
-                        const rowNumber = (page - 1) * pageSize + index + 1;
-                        const statusInfo =
-                            statusConfig[device.status] ?? statusConfig.NeverConnected;
-                        const StatusIcon = statusInfo.icon;
 
-                        const locationParts = [
-                            device.assignment?.farmName,
-                            device.assignment?.zoneName,
-                            device.assignment?.blockName,
-                        ].filter(Boolean);
-
-                        return (
-                            <div
-                                key={device.id}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => router.push(`/all-devices/${device.id}`)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                        e.preventDefault();
-                                        router.push(`/all-devices/${device.id}`);
-                                    }
-                                }}
-                                className="grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 rounded-2xl md:rounded-full bg-white dark:bg-[#121214] border border-gray-100 dark:border-gray-800 px-5 md:px-6 py-3.5 shadow-2xs hover:border-[#004C4B]/50 dark:hover:border-[#00E5A3]/50 hover:shadow-sm transition text-sm cursor-pointer"
-                            >
-                                {/* # */}
-                                <div className="md:col-span-1 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">#</span>
-                                    <span className="text-gray-700 dark:text-gray-300 font-medium">
-                                        {rowNumber}
-                                    </span>
-                                </div>
-
-                                {/* Device Name & MAC */}
-                                <div className="md:col-span-3 flex md:flex-col md:items-center items-center justify-between min-w-0">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Device
-                                    </span>
-                                    <div className="text-right md:text-center min-w-0 max-w-full">
-                                        <p className="font-semibold text-gray-800 dark:text-gray-100 truncate hover:text-[#004C4B] dark:hover:text-[#00E5A3]">
-                                            {device.name}
-                                        </p>
-                                        <p className="text-[11px] font-mono text-gray-400 truncate">
-                                            {device.macAddress}
-                                        </p>
+                {/* Loading / Empty / Rows */}
+                {loading ? (
+                    <div className="divide-y divide-[var(--border)]">
+                        {Array.from({ length: 6 }).map((_, idx) => (
+                            <div key={idx} className="flex items-center justify-between gap-4 px-4 py-3.5">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
+                                    <div className="space-y-1.5 flex-1 max-w-[240px]">
+                                        <Skeleton className="h-4 w-40" />
+                                        <Skeleton className="h-3 w-28" />
                                     </div>
                                 </div>
+                                <Skeleton className="hidden sm:block h-4 w-24" />
+                                <Skeleton className="hidden md:block h-4 w-28" />
+                                <Skeleton className="h-5 w-16 rounded-full shrink-0" />
+                                <Skeleton className="h-8 w-8 rounded-lg shrink-0" />
+                            </div>
+                        ))}
+                    </div>
+                ) : devices.length === 0 ? (
+                    <div className="py-12 text-center space-y-2">
+                        <Cpu size={26} className="mx-auto text-[var(--text-hint)]" />
+                        <p className="text-sm font-medium text-[var(--foreground)]">
+                            No devices found.
+                        </p>
+                        <p className="text-xs text-[var(--text-hint)]">
+                            Try adjusting your search or filter criteria.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="divide-y divide-[var(--border)]">
+                        {devices.map((device, index) => {
+                            const rowNumber = (page - 1) * pageSize + index + 1;
+                            const statusInfo =
+                                statusConfig[device.status] ?? statusConfig.NeverConnected;
+                            const StatusIcon = statusInfo.icon;
 
-                                {/* Farm / Location */}
-                                <div className="md:col-span-3 flex md:justify-center items-center justify-between min-w-0">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Farm / Location
-                                    </span>
-                                    <span
-                                        className="text-gray-600 dark:text-gray-300 truncate max-w-full text-xs sm:text-sm"
-                                        title={locationParts.join(" › ")}
-                                    >
-                                        {locationParts.length > 0 ? locationParts.join(" › ") : "—"}
-                                    </span>
-                                </div>
+                            const locationParts = [
+                                device.assignment?.farmName,
+                                device.assignment?.zoneName,
+                                device.assignment?.blockName,
+                            ].filter(Boolean);
 
-                                {/* Device Type Badge */}
-                                <div className="md:col-span-2 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Device Type
-                                    </span>
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#007A78] text-white px-3.5 py-0.5 text-xs font-medium">
-                                        <Cpu size={11} />
-                                        <span>{device.deviceType}</span>
-                                    </span>
-                                </div>
+                            return (
+                                <Link
+                                    key={device.id}
+                                    href={`/all-devices/${device.id}`}
+                                    className="grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 px-4 md:px-5 py-3.5 hover:bg-[var(--surface-muted)]/60 transition-colors text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
+                                >
+                                    {/* # */}
+                                    <div className="md:col-span-1 flex md:justify-center items-center justify-between">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">#</span>
+                                        <span className="font-mono text-xs text-[var(--text-hint)]">
+                                            {rowNumber}
+                                        </span>
+                                    </div>
 
-                                {/* Status Badge */}
-                                <div className="md:col-span-1 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
-                                        Status
-                                    </span>
-                                    <span
-                                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${statusInfo.className}`}
-                                    >
-                                        <StatusIcon size={11} />
-                                        <span>{statusInfo.label}</span>
-                                    </span>
-                                </div>
+                                    {/* Device Name & MAC */}
+                                    <div className="md:col-span-3 flex items-center justify-between md:justify-start min-w-0 pr-2">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Device
+                                        </span>
+                                        <div className="text-right md:text-left min-w-0 max-w-full">
+                                            <p className="font-medium text-[var(--foreground)] truncate">
+                                                {device.name}
+                                            </p>
+                                            <p className="text-[11px] font-mono text-[var(--text-hint)] truncate">
+                                                {device.macAddress}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Farm / Location */}
+                                    <div className="md:col-span-3 flex items-center justify-between md:justify-start min-w-0 pr-2">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Farm / Location
+                                        </span>
+                                        <span
+                                            className="text-[var(--text-hint)] truncate max-w-full text-xs sm:text-sm"
+                                            title={locationParts.join(" › ")}
+                                        >
+                                            {locationParts.length > 0 ? locationParts.join(" › ") : "—"}
+                                        </span>
+                                    </div>
+
+                                    {/* Device Type Badge */}
+                                    <div className="md:col-span-2 flex items-center justify-between md:justify-start">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Device Type
+                                        </span>
+                                        <span className="inline-flex items-center rounded-md bg-[var(--color-badge-role-bg)] dark:bg-[var(--color-badge-role-bg-dark)] text-[var(--color-badge-role-text)] dark:text-[var(--color-badge-role-text-dark)] px-2.5 py-0.5 text-xs font-medium">
+                                            {device.deviceType}
+                                        </span>
+                                    </div>
+
+                                    {/* Status Badge */}
+                                    <div className="md:col-span-1 flex items-center justify-between md:justify-start">
+                                        <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
+                                            Status
+                                        </span>
+                                        <span
+                                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${statusInfo.className}`}
+                                        >
+                                            {statusInfo.label}
+                                        </span>
+                                    </div>
 
                                 {/* Last Seen */}
-                                <div className="md:col-span-2 flex md:justify-center items-center justify-between">
-                                    <span className="md:hidden text-xs font-semibold text-gray-400">
+                                <div className="md:col-span-2 flex md:justify-end items-center justify-between">
+                                    <span className="md:hidden text-xs font-medium text-[var(--text-hint)]">
                                         Last Seen
                                     </span>
-                                    <span className="text-xs text-gray-600 dark:text-gray-300">
+                                    <span className="text-xs font-mono text-[var(--text-hint)]">
                                         {formatLastSeen(device.lastSeenAt)}
                                     </span>
                                 </div>
-                            </div>
+                            </Link>
                         );
                     })}
                 </div>
             )}
+            </div>
 
             {/* Pagination Footer */}
             {!loading && totalCount > 0 && (
-                <div className="flex items-center justify-between pt-2 text-xs text-gray-500 dark:text-gray-400">
+                <div className="flex items-center justify-between pt-2 text-xs text-[var(--text-hint)]">
                     <span>
                         Showing page{" "}
-                        <strong className="text-gray-700 dark:text-gray-200">{page}</strong> of{" "}
-                        <strong className="text-gray-700 dark:text-gray-200">{totalPages}</strong> (
+                        <strong className="text-[var(--foreground)]">{page}</strong> of{" "}
+                        <strong className="text-[var(--foreground)]">{totalPages}</strong> (
                         {totalCount} {totalCount === 1 ? "device" : "devices"})
                     </span>
 
@@ -346,7 +351,7 @@ export default function AllDevicesView() {
                             type="button"
                             onClick={() => setPage((p) => Math.max(1, p - 1))}
                             disabled={page <= 1}
-                            className="inline-flex items-center gap-1 rounded-full border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition cursor-pointer disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
                         >
                             <ChevronLeft size={14} />
                             <span>Prev</span>
@@ -355,7 +360,7 @@ export default function AllDevicesView() {
                             type="button"
                             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                             disabled={page >= totalPages}
-                            className="inline-flex items-center gap-1 rounded-full border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition cursor-pointer disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
                         >
                             <span>Next</span>
                             <ChevronRight size={14} />

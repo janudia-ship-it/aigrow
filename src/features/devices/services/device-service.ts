@@ -29,7 +29,8 @@ import type {
     ActuatorRulesApiResponse,
     ActuatorRuleApiResponse,
     RuleSensor,
-    RuleSensorsApiResponse,
+    RuleOptions,
+    RuleOptionsApiResponse,
     CreateActuatorRulePayload,
     UpdateActuatorRulePayload,
     ActuatorSchedule,
@@ -86,6 +87,13 @@ import type {
     AddFertigationScheduleResponse,
     FertigationScheduleActionApiResponse,
     UpdateFeedSetLevelPayload,
+    PagedFertigatorTimeline,
+    FertigatorTimelineApiResponse,
+    GetFertigatorTimelineParams,
+    FertigationCycleDetails,
+    FertigationCycleDetailsApiResponse,
+    FertigationCycleSeries,
+    FertigationCycleReadingsApiResponse,
 } from "../types/device";
 
 export async function getFarmDevices(
@@ -843,16 +851,16 @@ export async function getActuatorRules(actuatorId: number): Promise<ActuatorRule
     return result.data;
 }
 
-export async function getRuleSensors(actuatorId: number): Promise<RuleSensor[]> {
-    const response = await fetch(`/api/actuators/${actuatorId}/rule-sensors`, {
+export async function getRuleOptions(actuatorId: number): Promise<RuleOptions> {
+    const response = await fetch(`/api/actuators/${actuatorId}/rule-options`, {
         method: "GET",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
     });
 
-    const result: RuleSensorsApiResponse = await response.json().catch(() => ({
+    const result: RuleOptionsApiResponse = await response.json().catch(() => ({
         errorCode: 500,
-        errorMessage: "Failed to fetch rule sensors",
+        errorMessage: "Failed to fetch rule options",
         success: false,
         message: null,
         data: null,
@@ -862,10 +870,15 @@ export async function getRuleSensors(actuatorId: number): Promise<RuleSensor[]> 
         if (result.errorCode === 3302) {
             throw new Error("Actuator not found.");
         }
-        throw new Error(result.errorMessage || "Unable to retrieve rule sensors");
+        throw new Error(result.errorMessage || "Unable to retrieve rule options");
     }
 
     return result.data;
+}
+
+export async function getRuleSensors(actuatorId: number): Promise<RuleSensor[]> {
+    const options = await getRuleOptions(actuatorId);
+    return options.sensors;
 }
 
 export async function createActuatorRule(
@@ -896,11 +909,17 @@ export async function createActuatorRule(
         if (result.errorCode === 4024) {
             throw new Error("Selected sensor cannot be used for this rule.");
         }
+        if (result.errorCode === 4071) {
+            throw new Error("A rule cannot watch its own actuator.");
+        }
+        if (result.errorCode === 4070) {
+            throw new Error("Selected actuator cannot be watched for this rule.");
+        }
         if (result.errorCode === 3302) {
             throw new Error("Actuator not found.");
         }
         if (result.errorCode === 1000) {
-            throw new Error("Validation failed. Please verify rule name and conditions.");
+            throw new Error(result.errorMessage || "Validation failed. Please verify rule name and conditions.");
         }
         if (result.errorCode === 2002) {
             throw new Error("Forbidden. Device Manage permission required.");
@@ -940,11 +959,17 @@ export async function updateActuatorRule(
         if (result.errorCode === 4024) {
             throw new Error("Selected sensor cannot be used for this rule.");
         }
+        if (result.errorCode === 4071) {
+            throw new Error("A rule cannot watch its own actuator.");
+        }
+        if (result.errorCode === 4070) {
+            throw new Error("Selected actuator cannot be watched for this rule.");
+        }
         if (result.errorCode === 3302) {
             throw new Error("Actuator not found.");
         }
         if (result.errorCode === 1000) {
-            throw new Error("Validation failed. Please verify rule name and conditions.");
+            throw new Error(result.errorMessage || "Validation failed. Please verify rule name and conditions.");
         }
         if (result.errorCode === 2002) {
             throw new Error("Forbidden. Device Manage permission required.");
@@ -2346,6 +2371,123 @@ export async function updateFeedSetLevel(
         }
         throw new Error(result.errorMessage || "Unable to update feed set level");
     }
+}
+
+export async function getFertigatorTimeline(
+    deviceId: number,
+    params: GetFertigatorTimelineParams
+): Promise<PagedFertigatorTimeline> {
+    const query = new URLSearchParams();
+    query.set("from", params.from);
+    query.set("to", params.to);
+    if (params.feedId !== undefined) query.set("feedId", String(params.feedId));
+    if (params.page !== undefined) query.set("page", String(params.page));
+    if (params.pageSize !== undefined) query.set("pageSize", String(params.pageSize));
+
+    const response = await fetch(
+        `/api/devices/${deviceId}/history?${query.toString()}`,
+        {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+        }
+    );
+
+    const result: FertigatorTimelineApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch fertigator timeline",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 1000) {
+            throw new Error(
+                result.errorMessage || "Invalid date range or filter parameters."
+            );
+        }
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4038) {
+            throw new Error("Timeline is only available for Fertigator devices.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertigator timeline");
+    }
+
+    return result.data;
+}
+
+export async function getFertigationCycleById(
+    deviceId: number,
+    cycleId: number
+): Promise<FertigationCycleDetails> {
+    const response = await fetch(
+        `/api/devices/${deviceId}/fertigation-cycles/${cycleId}`,
+        {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+        }
+    );
+
+    const result: FertigationCycleDetailsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch fertigation cycle details",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3311 || response.status === 404) {
+            throw new Error("Fertigation cycle not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertigation cycle");
+    }
+
+    return result.data;
+}
+
+export async function getFertigationCycleReadings(
+    deviceId: number,
+    cycleId: number
+): Promise<FertigationCycleSeries[] | null> {
+    const response = await fetch(
+        `/api/devices/${deviceId}/fertigation-cycles/${cycleId}/readings`,
+        {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+        }
+    );
+
+    const result: FertigationCycleReadingsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch fertigation cycle readings",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success) {
+        if (result.errorCode === 3311 || response.status === 404) {
+            throw new Error("Fertigation cycle not found.");
+        }
+        if (result.errorCode === 2002 || response.status === 403) {
+            throw new Error("Forbidden. Device View permission required.");
+        }
+        throw new Error(result.errorMessage || "Unable to retrieve fertigation cycle readings");
+    }
+
+    return result.data;
 }
 
 

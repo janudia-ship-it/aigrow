@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import {
     getDeviceFeeds,
     getAdminDeviceFeeds,
@@ -12,43 +14,31 @@ export function useFeeds(
     isFertigator: boolean,
     isAdmin: boolean = false
 ) {
-    const [feeds, setFeeds] = useState<(FertigatorFeedSummary | FertigatorFeed)[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const isEnabled =
+        isFertigator && deviceId !== null && !isNaN(deviceId) && deviceId > 0;
 
-    const fetchFeeds = useCallback(async () => {
-        if (!isFertigator || deviceId === null || isNaN(deviceId) || deviceId <= 0) {
-            setFeeds([]);
-            setError(null);
-            setLoading(false);
-            return;
-        }
+    const {
+        data: feeds = [],
+        isLoading: loading,
+        error,
+        refetch: queryRefetch,
+    } = useQuery<(FertigatorFeedSummary | FertigatorFeed)[]>({
+        queryKey: queryKeys.devices.feeds(deviceId, isAdmin),
+        queryFn: () =>
+            isAdmin
+                ? getAdminDeviceFeeds(deviceId as number)
+                : getDeviceFeeds(deviceId as number),
+        enabled: isEnabled,
+    });
 
-        try {
-            setLoading(true);
-            setError(null);
-            const data = isAdmin
-                ? await getAdminDeviceFeeds(deviceId)
-                : await getDeviceFeeds(deviceId);
-            setFeeds(data);
-        } catch (err) {
-            setError(
-                err instanceof Error ? err.message : "Failed to load feeds"
-            );
-            setFeeds([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [deviceId, isFertigator, isAdmin]);
-
-    useEffect(() => {
-        fetchFeeds();
-    }, [fetchFeeds]);
+    const refetch = useCallback(() => {
+        void queryRefetch();
+    }, [queryRefetch]);
 
     return {
         feeds,
         loading,
-        error,
-        refetch: fetchFeeds,
+        error: error instanceof Error ? error.message : null,
+        refetch,
     };
 }

@@ -122,7 +122,7 @@ const getErrorMessage = (errorKey?: string) => {
 };
 
 return (
-  <div className="w-full max-w-[500px] mx-auto flex flex-col justify-between py-6 px-4 sm:px-6">
+  <div className="w-full max-w-[560px] mx-auto flex flex-col justify-between py-6 px-4 sm:px-6">
     {/* Top Controls: Switchers */}
     <div className="flex items-center justify-end gap-2 w-full mb-3">
       <ThemeSwitcher />
@@ -406,9 +406,9 @@ return (
         <Button
           type="submit"
           variant="default"
-          shape="pill"
+          shape="default"
           size="default"
-          className="w-full font-semibold text-sm tracking-wide shadow-sm"
+          className="w-full font-semibold"
           disabled={isSubmitting}
         >
           {isSubmitting ? (

@@ -1,6 +1,6 @@
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { getAuthSession } from "@/lib/auth/session";
 import { farmService } from "@/features/farms/services/farm-service";
 import FarmCard from "@/features/farms/components/farm-card";
@@ -29,15 +29,21 @@ export default async function FarmDetailPage({
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <nav
+                aria-label="Breadcrumb"
+                className="flex items-center gap-1.5 sm:gap-2 flex-wrap text-xs sm:text-sm text-gray-500 dark:text-gray-400"
+            >
                 <Link
                     href="/farm"
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#004C4B] dark:text-[#00E5A3] hover:underline"
+                    className="hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition"
                 >
-                    <ArrowLeft size={16} />
-                    <span>Back to Farms</span>
+                    My farm
                 </Link>
-            </div>
+                <ChevronRight size={14} className="text-gray-400 shrink-0" />
+                <span className="font-medium text-gray-900 dark:text-gray-100">
+                    {result.data.name}
+                </span>
+            </nav>
             <FarmCard farm={result.data} currentUser={user} />
         </div>
     );

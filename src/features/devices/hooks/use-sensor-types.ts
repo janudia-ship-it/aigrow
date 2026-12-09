@@ -1,31 +1,25 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getSensorTypes } from "../services/device-service";
 import type { SensorType } from "../types/device";
 
 export function useSensorTypes(sensorType?: string) {
-    const [sensorTypes, setSensorTypes] = useState<SensorType[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
-
-    const fetchTypes = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
+    const {
+        data: sensorTypes = [] as SensorType[],
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.devices.sensorTypes(sensorType),
+        queryFn: async () => {
             const data = await getSensorTypes(sensorType);
-            setSensorTypes(Array.isArray(data) ? data : []);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to load sensor types");
-            setSensorTypes([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [sensorType]);
-
-    useEffect(() => {
-        fetchTypes();
-    }, [fetchTypes]);
+            return Array.isArray(data) ? data : [];
+        },
+        staleTime: 10 * 60 * 1000,
+    });
 
     // Map by lower-cased sensorType for fast, case-insensitive lookups
     const typeMap = useMemo(() => {
@@ -49,8 +43,8 @@ export function useSensorTypes(sensorType?: string) {
     return {
         sensorTypes,
         loading,
-        error,
-        refetch: fetchTypes,
+        error: error instanceof Error ? error.message : null,
+        refetch,
         getSensorType,
     };
 }

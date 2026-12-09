@@ -55,15 +55,15 @@ export function LoginForm() {
   };
 
   return (
-    <div className="w-full max-w-[600px] mx-auto flex flex-col justify-between min-h-[90vh] py-8 px-6 sm:px-8">
+    <main className="w-full max-w-[560px] mx-auto flex flex-col justify-between min-h-[calc(100vh-3rem)] py-6 px-4 sm:px-6">
       {/* Top Header: Logo, Theme & Language Switcher */}
-      <div className="flex items-center justify-between w-full mb-8">
-        <div className="relative w-28 h-12">
+      <header className="flex items-center justify-between w-full mb-8">
+        <div className="relative w-28 h-10">
           <Image
             src="/Aigrow-logo.png"
             alt="AiGrow Logo"
             fill
-            sizes="120px"
+            sizes="112px"
             className="object-contain object-left"
             priority
           />
@@ -72,13 +72,13 @@ export function LoginForm() {
           <ThemeSwitcher />
           <LanguageSwitcher />
         </div>
-      </div>
+      </header>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col justify-center my-auto">
         {/* Title */}
-        <div className="mb-8">
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--text-heading)] leading-tight">
+        <div className="mb-6">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-heading)] leading-tight">
             {t("welcome")}
             <br />
             {t("welcomeBack")}
@@ -139,9 +139,9 @@ export function LoginForm() {
         {errorMessage && (
           <div
             role="alert"
-            className="mb-5 p-3.5 rounded-xl bg-[var(--color-danger-light)] border border-[var(--color-danger)]/20 flex items-start gap-2.5 text-xs sm:text-sm text-[var(--color-danger-dark)]"
+            className="mb-5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 flex items-start gap-2.5 text-xs sm:text-sm text-red-800 dark:text-red-200"
           >
-            <AlertCircle className="w-4 h-4 text-[var(--color-danger)] shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
             <div className="flex-1 space-y-1">
               <p className="font-medium">{errorMessage || t('errors.genericError')}</p>
               {errorCode === AuthErrorCode.EMAIL_NOT_VERIFIED && (
@@ -152,7 +152,7 @@ export function LoginForm() {
                     )}&email=${encodeURIComponent(
                       getValues("userName")?.trim() || ""
                     )}`}
-                    className="font-semibold underline text-red-600 hover:underline inline-flex items-center gap-1 transition-colors"
+                    className="font-semibold underline text-red-700 dark:text-red-300 hover:underline inline-flex items-center gap-1 transition-colors"
                   >
                     {t("verifyNow")}
                   </Link>
@@ -164,20 +164,26 @@ export function LoginForm() {
         )}
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           {/* Email / Username field */}
-          <div className="space-y-1">
+          <div className="space-y-1.5">
+            <label htmlFor="login-username" className="block text-xs font-medium text-[var(--foreground)]">
+              {t("userNamePlaceholder")}
+            </label>
             <Input
+              id="login-username"
               type="text"
               placeholder={t("userNamePlaceholder")}
-              startIcon={<User className="w-5 h-5 text-[var(--text-hint)]" />}
+              startIcon={<User className="w-4 h-4 text-[var(--text-hint)]" aria-hidden="true" />}
               error={!!errors.userName}
+              aria-invalid={!!errors.userName}
+              aria-describedby={errors.userName ? "login-username-error" : undefined}
               disabled={isLoading}
               autoComplete="username"
               {...register("userName")}
             />
             {errors.userName && (
-              <p className="text-xs text-[var(--color-error)] pl-1">
+              <p id="login-username-error" role="alert" className="text-xs text-red-600 dark:text-red-400">
                 {errors.userName.message === "usernameRequired"
                   ? t("validation.usernameRequired")
                   : errors.userName.message}
@@ -186,32 +192,38 @@ export function LoginForm() {
           </div>
 
           {/* Password field */}
-          <div className="space-y-1">
+          <div className="space-y-1.5">
+            <label htmlFor="login-password" className="block text-xs font-medium text-[var(--foreground)]">
+              {t("passwordPlaceholder")}
+            </label>
             <Input
+              id="login-password"
               type={showPassword ? "text" : "password"}
               placeholder={t("passwordPlaceholder")}
-              startIcon={<Lock className="w-5 h-5 text-[var(--text-hint)]" />}
+              startIcon={<Lock className="w-4 h-4 text-[var(--text-hint)]" aria-hidden="true" />}
               endIcon={
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="p-1 rounded-md text-[var(--text-hint)] hover:text-[var(--foreground)] focus:outline-none"
+                  className="p-1 rounded-md text-[var(--text-hint)] hover:text-[var(--foreground)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
-                    <EyeOff className="w-5 h-5" />
+                    <EyeOff className="w-4 h-4" />
                   ) : (
-                    <Eye className="w-5 h-5" />
+                    <Eye className="w-4 h-4" />
                   )}
                 </button>
               }
               error={!!errors.password}
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? "login-password-error" : undefined}
               disabled={isLoading}
               autoComplete="current-password"
               {...register("password")}
             />
             {errors.password && (
-              <p className="text-xs text-[var(--color-error)] pl-1">
+              <p id="login-password-error" role="alert" className="text-xs text-red-600 dark:text-red-400 pl-1">
                 {errors.password.message === "passwordRequired"
                   ? t("validation.passwordRequired")
                   : errors.password.message}
@@ -239,9 +251,9 @@ export function LoginForm() {
           <Button
             type="submit"
             variant="default"
-            shape="pill"
+            shape="default"
             size="default"
-            className="w-full font-semibold text-sm tracking-wide shadow-sm"
+            className="w-full font-semibold"
             disabled={isLoading}
           >
             {isLoading ? (
@@ -256,12 +268,12 @@ export function LoginForm() {
         </form>
 
         {/* Divider */}
-        <div className="relative my-6">
+        <div className="relative my-5">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-[var(--color-outline-light)] dark:border-[var(--color-outline-dark)]" />
+            <div className="w-full border-t border-[var(--border)]" />
           </div>
           <div className="relative flex justify-center text-xs">
-            <span className="bg-[var(--background)] px-3 text-[var(--color-text-hint-light)] dark:text-[var(--color-text-hint-dark)] font-normal">
+            <span className="bg-[var(--background)] px-3 text-[var(--text-hint)] font-normal">
               {t("or")}
             </span>
           </div>
@@ -271,9 +283,9 @@ export function LoginForm() {
         <Button
           type="button"
           variant="outline"
-          shape="pill"
+          shape="default"
           size="default"
-          className="w-full flex items-center justify-center gap-3 text-sm font-semibold border-[var(--color-google-border)] dark:border-[var(--color-outline-dark)] bg-[var(--surface)] hover:bg-[var(--color-google-hover)] dark:hover:bg-[var(--color-surface-dark)] text-[var(--foreground)] shadow-xs"
+          className="w-full flex items-center justify-center gap-3 text-sm font-medium border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] text-[var(--foreground)]"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -298,7 +310,7 @@ export function LoginForm() {
       </div>
 
       {/* Footer link: Don't have an account? SignUp */}
-      <div className="pt-8 text-center text-xs sm:text-sm text-[var(--text-hint)]">
+      <footer className="pt-6 text-center text-xs sm:text-sm text-[var(--text-hint)]">
         {t("noAccount")}{" "}
         <Link
           href="/signup"
@@ -306,8 +318,8 @@ export function LoginForm() {
         >
           {t("signUp")}
         </Link>
-      </div>
-    </div>
+      </footer>
+    </main>
   );
 }
 

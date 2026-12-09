@@ -1,20 +1,5 @@
 "use client";
 
-import {
-    UserRound,
-    Mail,
-    Phone,
-    MapPin,
-    Globe,
-    Shield,
-    Clock,
-    UserCog,
-    AtSign,
-    Hash,
-    CheckCircle2,
-    XCircle,
-    Calendar,
-} from "lucide-react";
 import type { UserDetails } from "../types/user.types";
 
 interface UserCardProps {
@@ -25,22 +10,20 @@ function RoleBadge({ role }: { role: string }) {
     const r = role?.toLowerCase();
     if (r === "superadmin") {
         return (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#004C4B] text-white dark:bg-[#007A78]">
-                <UserCog size={13} />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--color-primary)] text-white dark:bg-[var(--color-primary-teal-medium)]">
                 SuperAdmin
             </span>
         );
     }
     if (r === "admin") {
         return (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#004C4B] text-white dark:bg-[#007A78]">
-                <UserCog size={13} />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--color-primary)] text-white dark:bg-[var(--color-primary-teal-medium)]">
                 Admin
             </span>
         );
     }
     return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--foreground)]">
             {role || "Farmer"}
         </span>
     );
@@ -49,15 +32,13 @@ function RoleBadge({ role }: { role: string }) {
 function StatusBadge({ active }: { active: boolean }) {
     if (active) {
         return (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#DCF5EC] text-[#1A5C40] dark:bg-[#1C3A2A] dark:text-[#6EE7B7]">
-                <CheckCircle2 size={13} />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]">
                 Active
             </span>
         );
     }
     return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
-            <XCircle size={13} />
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-hint)]">
             Inactive
         </span>
     );
@@ -66,15 +47,13 @@ function StatusBadge({ active }: { active: boolean }) {
 function EmailVerifiedBadge({ verified }: { verified: boolean }) {
     if (verified) {
         return (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#DCF5EC] text-[#1A5C40] dark:bg-[#1C3A2A] dark:text-[#6EE7B7]">
-                <CheckCircle2 size={13} />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]">
                 Verified
             </span>
         );
     }
     return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">
-            <XCircle size={13} />
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">
             Unverified
         </span>
     );
@@ -132,78 +111,65 @@ export default function UserCard({ user }: UserCardProps) {
             {/* Grid matching FarmCard: Property Facts & Details */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
                 {/* Personal Information Card */}
-                <div className="min-w-0 rounded-2xl p-4 sm:p-5 shadow-xs bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg sm:text-xl font-semibold text-[#004C4B] dark:text-[#00E5A3]">
+                <div className="min-w-0 rounded-xl p-5 shadow-[var(--shadow-card)] bg-[var(--surface)] border border-[var(--card-border)]">
+                    <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border)]">
+                        <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                             Personal Details
                         </h2>
                     </div>
 
-                    <div className="rounded-lg p-1 sm:p-2">
+                    <div className="divide-y divide-[var(--border)]">
                         {/* First Name */}
-                        <div className="flex items-center gap-3 p-2">
-                            <UserRound size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">First Name</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">First Name</p>
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right">
                                 {user.firstName || "—"}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Last Name */}
-                        <div className="flex items-center gap-3 p-2">
-                            <UserRound size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Last Name</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Last Name</p>
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right">
                                 {user.lastName || "—"}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Username */}
-                        <div className="flex items-center gap-3 p-2">
-                            <AtSign size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Username</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Username</p>
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 {user.userName}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* User ID */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Hash size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">User ID</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">User ID</p>
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 #{user.id}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Role */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Shield size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">System Role</p>
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">System Role</p>
                             <div className="text-right">
                                 <RoleBadge role={user.role} />
                             </div>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Account Status */}
-                        <div className="flex items-center gap-3 p-2">
-                            <CheckCircle2 size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Account Status</p>
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Account Status</p>
                             <div className="text-right">
                                 <StatusBadge active={user.isActive} />
                             </div>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Email Verification */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Mail size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Email Verification</p>
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Email Verification</p>
                             <div className="text-right">
                                 <EmailVerifiedBadge verified={user.isEmailVerified} />
                             </div>
@@ -212,59 +178,50 @@ export default function UserCard({ user }: UserCardProps) {
                 </div>
 
                 {/* Contact & Location Card */}
-                <div className="min-w-0 rounded-2xl p-4 sm:p-5 shadow-xs bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg sm:text-xl font-semibold text-[#004C4B] dark:text-[#00E5A3]">
+                <div className="min-w-0 rounded-xl p-5 shadow-[var(--shadow-card)] bg-[var(--surface)] border border-[var(--card-border)]">
+                    <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border)]">
+                        <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                             Contact & Location
                         </h2>
                     </div>
 
-                    <div className="rounded-lg p-1 sm:p-2">
+                    <div className="divide-y divide-[var(--border)]">
                         {/* Email Address */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Mail size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Email Address</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right truncate max-w-[60%]">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Email Address</p>
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right truncate max-w-[60%]">
                                 {user.email}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Phone Number */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Phone size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Phone Number</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Phone Number</p>
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 {user.phoneNumber || "N/A"}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Country */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Globe size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Country</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Country</p>
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right">
                                 {user.country || "N/A"}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Address */}
-                        <div className="flex items-center gap-3 p-2">
-                            <MapPin size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Address</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right truncate max-w-[60%]">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Address</p>
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right truncate max-w-[60%]">
                                 {user.address || "N/A"}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
 
                         {/* Last Login (UTC) */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Clock size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">Last Login (UTC)</p>
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">Last Login (UTC)</p>
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 {formatUtcDateTime(user.lastLoginAt)}
                             </p>
                         </div>

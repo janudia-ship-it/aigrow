@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,9 +8,9 @@ import {
     Bell,
     ChevronDown,
     UserRound,
-    Settings,
     LogOut,
     Menu,
+    CheckCircle2,
 } from "lucide-react";
 
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -25,14 +25,45 @@ interface HeaderProps {
 export function Header({ user, onMenuToggle }: HeaderProps) {
     const router = useRouter();
     const [isProfileOpen, setIsProfileOpen] = useState(false);
+    const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+    const profileRef = useRef<HTMLDivElement>(null);
+    const notificationsRef = useRef<HTMLDivElement>(null);
 
     const displayName =
         `${user?.firstName || ""} ${user?.lastName || ""}`.trim() ||
         user?.userName ||
-        "Default User";
+        "Account";
 
-    const displayEmail = user?.email || "default@example.com";
+    const displayEmail = user?.email || "";
     const profilePic = user?.profilePictureUrl || "/Images/default image.jpg";
+
+    useEffect(() => {
+        if (!isProfileOpen && !isNotificationsOpen) return;
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setIsProfileOpen(false);
+                setIsNotificationsOpen(false);
+            }
+        };
+
+        const handleClickOutside = (e: MouseEvent) => {
+            const target = e.target as Node;
+            if (isProfileOpen && profileRef.current && !profileRef.current.contains(target)) {
+                setIsProfileOpen(false);
+            }
+            if (isNotificationsOpen && notificationsRef.current && !notificationsRef.current.contains(target)) {
+                setIsNotificationsOpen(false);
+            }
+        };
+
+        document.addEventListener("keydown", handleKeyDown);
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+            document.removeEventListener("mousedown", handleClickOutside);
+        };
+    }, [isProfileOpen, isNotificationsOpen]);
 
     const handleLogout = async () => {
         setIsProfileOpen(false);
@@ -46,40 +77,42 @@ export function Header({ user, onMenuToggle }: HeaderProps) {
     };
 
     return (
-        <header className="h-[68px] sm:h-[76px] w-full
-    bg-white dark:bg-[#0d0d0d]
-    border border-gray-200 dark:border-gray-800
-    rounded-xl flex items-center justify-between
-    px-3.5 sm:px-6 md:px-10 shadow-sm
-    transition-colors duration-200">
+        <header className="h-16 w-full bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between px-4 sm:px-6 transition-colors duration-150">
 
             {/* Left: Mobile Hamburger + Logo */}
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-3">
                 {onMenuToggle && (
                     <button
                         type="button"
                         onClick={onMenuToggle}
                         aria-label="Toggle navigation menu"
-                        className="md:hidden p-2 rounded-lg text-[#004C4B] dark:text-[#00E5A3] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                        className="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
                     >
-                        <Menu size={22} />
+                        <Menu size={18} />
                     </button>
                 )}
 
-                <Link href="/dashboard" className="flex items-center">
+                <Link
+                    href="/dashboard"
+                    aria-label="AiGrow Dashboard Home"
+                    className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
+                >
                     <Image
                         src="/Images/Aigrow-logo.png"
-                        alt="AI Grow Logo"
-                        width={35}
-                        height={35}
+                        alt="AiGrow Logo"
+                        width={30}
+                        height={30}
                         priority
                         className="object-contain"
                     />
+                    <span className="font-semibold text-base tracking-tight text-[var(--text-heading)]">
+                        AiGrow
+                    </span>
                 </Link>
             </div>
 
             {/* Right: Header Actions */}
-            <div className="flex items-center gap-2 sm:gap-4 md:gap-7">
+            <div className="flex items-center gap-2 sm:gap-2.5">
 
                 {/* Theme Switcher */}
                 <ThemeSwitcher />
@@ -88,95 +121,115 @@ export function Header({ user, onMenuToggle }: HeaderProps) {
                 <LanguageSwitcher />
 
                 {/* Notifications */}
-                <button
-                    type="button"
-                    aria-label="Notifications"
-                    className="relative text-[#004C4B] dark:text-[#00E5A3] hover:text-[#007A78] transition p-1 cursor-pointer"
-                >
-                    <Bell size={20} className="sm:w-[21px] sm:h-[21px]" />
-                    <span className="absolute top-0 right-0 w-2 h-2 rounded-full bg-red-500" />
-                </button>
+                <div className="relative" ref={notificationsRef}>
+                    <button
+                        type="button"
+                        aria-label="Notifications"
+                        aria-expanded={isNotificationsOpen}
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                            setIsProfileOpen(false);
+                            setIsNotificationsOpen((prev) => !prev);
+                        }}
+                        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
+                    >
+                        <Bell size={16} />
+                    </button>
+
+                    {isNotificationsOpen && (
+                        <div
+                            role="dialog"
+                            aria-label="Notifications"
+                            className="absolute right-0 top-11 z-50 w-72 rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-4 shadow-lg"
+                        >
+                            <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[var(--border)]">
+                                <span className="text-sm font-semibold text-[var(--foreground)]">
+                                    Notifications
+                                </span>
+                                <span className="text-xs font-medium text-[var(--text-heading)]">
+                                    All caught up
+                                </span>
+                            </div>
+                            <div className="flex items-start gap-2.5 py-1.5 text-xs text-[var(--text-hint)]">
+                                <CheckCircle2 size={16} className="text-[var(--color-success)] shrink-0 mt-0.5" />
+                                <p>No active system alerts. Farm telemetry is operating normally.</p>
+                            </div>
+                        </div>
+                    )}
+                </div>
 
                 {/* User Profile Dropdown */}
-                <div className="relative">
+                <div className="relative" ref={profileRef}>
 
                     <button
                         type="button"
-                        onClick={() => setIsProfileOpen(!isProfileOpen)}
+                        onClick={() => {
+                            setIsNotificationsOpen(false);
+                            setIsProfileOpen((prev) => !prev);
+                        }}
                         aria-expanded={isProfileOpen}
-                        className="flex items-center gap-1.5 sm:gap-2.5 md:gap-3 cursor-pointer"
+                        aria-haspopup="menu"
+                        aria-label={`Account menu for ${displayName}`}
+                        className="flex items-center gap-2 rounded-lg py-1 px-1.5 hover:bg-[var(--surface-muted)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)]"
                     >
-                        <div className="relative w-9 h-9 sm:w-10 sm:h-10">
+                        <div className="relative w-8 h-8 shrink-0">
                             <Image
                                 src={profilePic || "/Images/default image.jpg"}
                                 alt={displayName}
                                 fill
-                                sizes="40px"
-                                className="rounded-full object-cover"
+                                sizes="32px"
+                                className="rounded-full object-cover border border-[var(--border)]"
                             />
-                            <span className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-[#007A78] border-2 border-white dark:border-[#0d0d0d]" />
                         </div>
 
-                        <span className="hidden sm:block text-sm font-medium text-gray-700 dark:text-gray-200">
+                        <span className="hidden sm:block text-sm font-medium text-[var(--foreground)] max-w-[140px] truncate">
                             {displayName}
                         </span>
 
                         <ChevronDown
-                            size={16}
-                            className={`text-gray-600 dark:text-gray-400 transition-transform ${isProfileOpen ? "rotate-180" : ""}`}
+                            size={15}
+                            className={`text-[var(--text-hint)] transition-transform duration-150 ${isProfileOpen ? "rotate-180" : ""}`}
                         />
                     </button>
 
                     {/* Dropdown */}
                     {isProfileOpen && (
-                        <>
-                            <button
-                                type="button"
-                                aria-label="Close profile menu"
-                                className="fixed inset-0 z-40 cursor-default"
-                                onClick={() => setIsProfileOpen(false)}
-                            />
-
-                            <div className="absolute right-0 top-13 sm:top-14 z-50 w-52 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1C1C1E] py-2 shadow-lg">
-
-                                <div className="border-b border-gray-100 dark:border-gray-800 px-4 py-3">
-                                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">
-                                        {displayName}
-                                    </p>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                        <div
+                            role="menu"
+                            aria-label="User account menu"
+                            className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-[var(--card-border)] bg-[var(--surface)] py-1.5 shadow-lg"
+                        >
+                            <div className="border-b border-[var(--border)] px-3.5 py-2.5">
+                                <p className="text-sm font-semibold text-[var(--foreground)] truncate">
+                                    {displayName}
+                                </p>
+                                {displayEmail && (
+                                    <p className="text-xs text-[var(--text-hint)] truncate">
                                         {displayEmail}
                                     </p>
-                                </div>
-
-                                <Link
-                                    href="/profile"
-                                    onClick={() => setIsProfileOpen(false)}
-                                    className="flex items-center gap-3 px-4 py-3 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition"
-                                >
-                                    <UserRound size={17} />
-                                    My Profile
-                                </Link>
-
-                                <Link
-                                    href="/settings"
-                                    onClick={() => setIsProfileOpen(false)}
-                                    className="flex items-center gap-3 px-4 py-3 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition"
-                                >
-                                    <Settings size={17} />
-                                    Settings
-                                </Link>
-
-                                <button
-                                    type="button"
-                                    onClick={handleLogout}
-                                    className="flex w-full items-center gap-3 px-4 py-3 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition cursor-pointer"
-                                >
-                                    <LogOut size={17} />
-                                    Logout
-                                </button>
-
+                                )}
                             </div>
-                        </>
+
+                            <Link
+                                href="/profile"
+                                role="menuitem"
+                                onClick={() => setIsProfileOpen(false)}
+                                className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors focus-visible:outline-none focus-visible:bg-[var(--surface-muted)]"
+                            >
+                                <UserRound size={16} />
+                                My Profile
+                            </Link>
+
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={handleLogout}
+                                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-red-50 dark:focus-visible:bg-red-950/30"
+                            >
+                                <LogOut size={16} />
+                                Logout
+                            </button>
+                        </div>
                     )}
 
                 </div>

@@ -1,38 +1,26 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getFarmMembers } from "../services/member-service";
 import type { FarmMember } from "../types/member.types";
 
 export function useFarmMembers(farmId: number | null) {
-    const [members, setMembers] = useState<FarmMember[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
+    const {
+        data: members = [] as FarmMember[],
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.farms.members(farmId),
+        queryFn: () => getFarmMembers(farmId as number),
+        enabled: Boolean(farmId),
+    });
 
-    const fetchMembers = useCallback(async () => {
-        if (!farmId) {
-            setMembers([]);
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            setError(null);
-            const data = await getFarmMembers(farmId);
-            setMembers(data);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to load members");
-            setMembers([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [farmId]);
-
-    useEffect(() => {
-        fetchMembers();
-    }, [fetchMembers]);
-
-    return { members, loading, error, refetch: fetchMembers };
+    return {
+        members,
+        loading,
+        error: error instanceof Error ? error.message : null,
+        refetch,
+    };
 }
-

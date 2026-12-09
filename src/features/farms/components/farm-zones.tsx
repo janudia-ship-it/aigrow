@@ -88,15 +88,14 @@ export default function FarmZones({ farmId, isManager }: FarmZonesProps) {
                                             <Map size={18} />
                                         </div>
                                         <div>
-                                            <h3 className="font-semibold text-base text-gray-800 dark:text-gray-100">
+                                            <h3 className="font-semibold text-base text-[var(--foreground)]">
                                                 {zone.name}
                                             </h3>
-                                            <p className="text-xs text-gray-400">
+                                            <p className="text-xs text-[var(--text-hint)]">
                                                 {zone.zoneType || (zone.isOpenField ? "Open Field" : "Protected")}
                                             </p>
                                         </div>
                                     </div>
-                                    <hr className="border-gray-200 dark:border-gray-800" />
 
                                     {/* Zone Menu (for Managers / Admins) */}
                                     {isManager && (
@@ -146,18 +145,12 @@ export default function FarmZones({ farmId, isManager }: FarmZonesProps) {
                                         </div>
                                     )}
                                 </div>
-                                <br />
-
-                                <hr className="border-gray-200 dark:border-gray-800" />
 
                                 {/* Blocks Subheader */}
-                                <div className="flex items-center justify-between mt-5 mb-3 flex-wrap gap-2">
-                                    <div className="flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-gray-300">
-                                        <div className="p-2 rounded-lg  dark:bg-[#102A27] text-primary dark:text-[#00E5A3]">
-                                            <Map size={18} />
-                                        </div>
-                                        <span>Blocks</span>
-                                    </div>
+                                <div className="flex items-center justify-between mt-4 pt-3 border-t border-[var(--border)] mb-3 flex-wrap gap-2">
+                                    <span className="text-sm font-semibold text-[var(--foreground)]">
+                                        Blocks
+                                    </span>
 
                                     {isManager && (
                                         <button

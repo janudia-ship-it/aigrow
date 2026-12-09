@@ -24,7 +24,7 @@ export default function SignupPage() {
       </div>
 
       {/* Right side: Signup Form */}
-      <div className="w-full lg:w-[52%] xl:w-[50%] min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[var(--background)] overflow-y-auto">
+      <div className="w-full lg:w-[52%] xl:w-[50%] min-h-screen flex items-center justify-center p-4 sm:p-6 bg-[var(--background)] overflow-y-auto">
         <SignupForm />
       </div>
     </main>

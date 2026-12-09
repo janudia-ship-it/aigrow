@@ -22,40 +22,35 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
     };
 
     return (
-      <div className="flex items-center gap-2 select-none">
-        <label
-          htmlFor={checkboxId}
-          className="relative flex items-center justify-center cursor-pointer group"
+      <label
+        htmlFor={checkboxId}
+        className="inline-flex items-center gap-2.5 select-none cursor-pointer group min-h-[36px]"
+      >
+        <input
+          type="checkbox"
+          id={checkboxId}
+          ref={ref}
+          checked={checked}
+          onChange={handleChange}
+          className="peer sr-only"
+          {...props}
+        />
+        <span
+          className={cn(
+            "h-4 w-4 shrink-0 rounded border border-[var(--border)] bg-[var(--surface)] transition-all duration-150 flex items-center justify-center shadow-xs",
+            "peer-checked:bg-[var(--color-primary)] peer-checked:border-[var(--color-primary)] dark:peer-checked:bg-[var(--color-accent-mint)] dark:peer-checked:border-[var(--color-accent-mint)] peer-checked:text-white dark:peer-checked:text-[#001A1A] text-transparent",
+            "peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)] dark:peer-focus-visible:ring-[var(--color-accent-mint)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--background)]",
+            className
+          )}
         >
-          <input
-            type="checkbox"
-            id={checkboxId}
-            ref={ref}
-            checked={checked}
-            onChange={handleChange}
-            className="peer sr-only"
-            {...props}
-          />
-          <div
-            className={cn(
-              "h-4 w-4 rounded border border-[var(--border)] bg-[var(--surface)] transition-all duration-150 flex items-center justify-center shadow-xs",
-              "peer-checked:bg-[var(--color-primary)] peer-checked:border-[var(--color-primary)] peer-checked:text-white text-transparent",
-              "peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)] peer-focus-visible:ring-offset-1",
-              className
-            )}
-          >
-            <Check className="h-3 w-3 stroke-[3]" />
-          </div>
-        </label>
+          <Check className="h-3 w-3 stroke-[3]" />
+        </span>
         {label && (
-          <label
-            htmlFor={checkboxId}
-            className="text-xs sm:text-sm font-medium text-[var(--foreground)] cursor-pointer"
-          >
+          <span className="text-xs sm:text-sm font-medium text-[var(--foreground)]">
             {label}
-          </label>
+          </span>
         )}
-      </div>
+      </label>
     );
   }
 );

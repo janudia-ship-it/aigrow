@@ -3,6 +3,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { getDevicesBasePath } from "@/features/devices/utils/device-routes";
 import { useFarmById } from "../hooks/use-farm-by-id";
 import { useFarmMembers } from "../hooks/use-farm-members";
 import { canEditFarmProperties, canAddDevices, canEditDeviceName } from "../utils/permissions";
@@ -10,21 +12,11 @@ import DeviceList from "@/features/devices/components/device-list";
 import type { UserProfile } from "@/features/auth/types/auth.types";
 
 import {
-    UserRound,
-    MapPin,
-    MapPinned,
-    Globe,
-    Droplets,
-    Wind,
-    CloudRain,
-    Compass,
-    Cpu,
-    Cloud,
     ArrowRight
-
 } from "lucide-react";
 import FarmZones from "./farm-zones";
 import FarmMembers from "./farm-members";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Farm data passed from FarmList
 interface Farm {
@@ -44,6 +36,8 @@ interface FarmCardProps {
 }
 
 export default function FarmCard({ farm, currentUser }: FarmCardProps) {
+    const pathname = usePathname();
+    const devicesBase = getDevicesBasePath(pathname);
     const [isEditing, setIsEditing] = useState(false);
 
     // Get farm members to check assigned permissions for this farm
@@ -78,79 +72,66 @@ export default function FarmCard({ farm, currentUser }: FarmCardProps) {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
 
                 {/* Farm Properties Card */}
-                <div className="min-w-0 rounded-2xl p-4 sm:p-5 shadow-xs bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800">
+                <div className="min-w-0 h-full flex flex-col rounded-xl p-5 shadow-[var(--shadow-card)] bg-[var(--surface)] border border-[var(--card-border)]">
 
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg sm:text-xl font-semibold text-[#004C4B] dark:text-[#00E5A3]">
+                    <div className="flex items-center justify-between pb-3 mb-3 ">
+                        <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
                             Property Facts
                         </h2>
 
                         {hasEditPermission && (
                             <Link
                                 href={`/farm/${farm.id}/edit`}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-[#004C4B] dark:bg-[#00E5A3] px-3.5 py-1.5 text-xs font-semibold text-white dark:text-[#001A1A] hover:bg-[#003736] dark:hover:bg-[#00CFA3] transition cursor-pointer shadow-xs"                            >
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 py-1.5 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
+                            >
                                 Edit
                             </Link>
                         )}
                     </div>
-                    <div className="rounded-lg p-1 sm:p-4">
+                    <div className="divide-y divide-[var(--border)]">
 
                         {/* Farm Name */}
-                        <div className="flex items-center gap-3 p-2">
-                            <UserRound size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">
                                 Farm Name
                             </p>
 
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right max-w-[60%] truncate">
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right max-w-[60%] truncate">
                                 {farm.name}
                             </p>
                         </div>
 
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
-
                         {/* Location */}
-                        <div className="flex items-center gap-3 p-2">
-                            <MapPin size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">
                                 Location
                             </p>
 
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right max-w-[60%] truncate">
+                            <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] text-right max-w-[60%] truncate">
                                 {farm.address}
                             </p>
                         </div>
 
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
-
                         {/* Latitude / Longitude */}
-                        <div className="flex items-center gap-3 p-2">
-                            <MapPinned size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">
                                 Latitude / Longitude
                             </p>
 
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 {farm.latitude ?? "N/A"},
                                 {" "}
                                 {farm.longitude ?? "N/A"}
                             </p>
                         </div>
 
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
-
                         {/* Time Zone */}
-                        <div className="flex items-center gap-3 p-2">
-                            <Globe size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
-
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">
                                 Time Zone
                             </p>
 
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 {(() => {
                                     const rawTz =
                                         farm.utcOffset ||
@@ -165,15 +146,14 @@ export default function FarmCard({ farm, currentUser }: FarmCardProps) {
                                 })()}
                             </p>
                         </div>
-                        <hr className="my-2.5 sm:my-3 border-gray-200 dark:border-gray-800" />
-                        <div className="flex items-center gap-3 p-2">
-                            <MapPinned size={20} className="text-[#00615C] dark:text-[#00E5A3] shrink-0" />
 
-                            <p className="flex-1 text-xs sm:text-sm text-gray-400">
+                        {/* Farm Area */}
+                        <div className="flex items-center justify-between gap-3 py-2.5">
+                            <p className="text-xs sm:text-sm text-[var(--text-hint)]">
                                 Farm Area
                             </p>
 
-                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
+                            <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
                                 {farm.sizeAcre}
                             </p>
                         </div>
@@ -182,16 +162,32 @@ export default function FarmCard({ farm, currentUser }: FarmCardProps) {
                 </div>
 
                 {/* Weather Details Card */}
-                <div className="min-w-0 rounded-2xl border border-gray-200 dark:border-gray-800 p-2 sm:p-5 shadow-xs bg-white dark:bg-[#0D0D0D]">
+                <div className="min-w-0 h-full flex flex-col rounded-xl border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)] bg-[var(--surface)]">
 
-                    <h2 className="text-lg sm:text-xl font-semibold text-[#004C4B] dark:text-[#00E5A3] mb-1">
-                        Current Weather
-                    </h2>
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 ">
+                        <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                            Current Weather
+                        </h2>
+                        {!detailsLoading && !detailsError && farmDetails && farmDetails.weather.length > 0 && farmDetails.weather[0]?.deviceId && (
+                            <Link
+                                href={`${devicesBase}/${farmDetails.weather[0].deviceId}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-heading)] hover:bg-[var(--color-fertigating-bg-light)] dark:hover:bg-[var(--color-fertigating-bg-dark)] transition-colors shrink-0"
+                            >
+                                <span>{farmDetails.weather[0].source}</span>
+                                <ArrowRight size={11} />
+                            </Link>
+                        )}
+                    </div>
 
                     {detailsLoading && (
-                        <p className="text-sm text-gray-500 py-3">
-                            Loading weather details...
-                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-2">
+                            {Array.from({ length: 3 }).map((_, idx) => (
+                                <div key={idx} className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3 space-y-2">
+                                    <Skeleton className="h-3.5 w-20" />
+                                    <Skeleton className="h-5 w-16" />
+                                </div>
+                            ))}
+                        </div>
                     )}
 
                     {detailsError && (
@@ -204,140 +200,100 @@ export default function FarmCard({ farm, currentUser }: FarmCardProps) {
 
                         farmDetails.weather.length === 0 ? (
 
-                            <p className="text-sm text-gray-400 py-3">
+                            <p className="text-sm text-[var(--text-hint)] py-3">
                                 No weather information available.
                             </p>
 
                         ) : (
 
-                            <div className="space-y-2">
+                            <div className="flex-1 flex flex-col justify-between gap-4">
 
                                 {farmDetails.weather.map((weather, index) => (
 
                                     <div
                                         key={`${weather.deviceId ?? weather.source}-${index}`}
-                                        className="rounded-lg p-1 sm:p-4"
+                                        className="flex-1 flex flex-col justify-between gap-4"
                                     >
-                                        {/* Weather station header — links to device detail if it's a device source */}
-                                        <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                {weather.deviceId ? (
-                                                    // Device weather station — show icon + source name as link
-                                                    <>
-                                                        <Link
-                                                            href={`/devices/${weather.deviceId}`}
-                                                            className="inline-flex items-center gap-1 rounded-full  dark:border-[#00E5A3] px-3 py-1 text-xs font-medium text-[#004C4B] dark:text-[#00E5A3] bg-[#E8F2EF] dark:hover:bg-[#102A27] transition shrink-0"
-                                                        >
-                                                            <span>{weather.source}</span>
-                                                            <ArrowRight size={11} />
-                                                        </Link>
-                                                    </>
-                                                ) : (
-                                                    // OpenWeather source — just an icon + label
-                                                    <>
-                                                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#EEF4F1] dark:bg-[#142623] shrink-0">
-                                                            <Cloud size={14} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                                        </span>
-                                                        <span className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">
-                                                            {weather.source}
-                                                        </span>
-                                                    </>
+                                        {index > 0 && weather.deviceId && (
+                                            <div className="flex items-center justify-end">
+                                                <Link
+                                                    href={`${devicesBase}/${weather.deviceId}`}
+                                                    className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-heading)] hover:bg-[var(--color-fertigating-bg-light)] dark:hover:bg-[var(--color-fertigating-bg-dark)] transition-colors shrink-0"
+                                                >
+                                                    <span>{weather.source}</span>
+                                                    <ArrowRight size={11} />
+                                                </Link>
+                                            </div>
+                                        )}
+
+                                        {/* Main Weather Row: Icon + Temp on Left, Metrics on Right */}
+                                        <div className="flex flex-col sm:flex-row sm:items-center gap-5 flex-1">
+                                            {/* Left: Weather Icon & Temperature */}
+                                            <div className="sm:w-36 shrink-0 flex flex-col items-center justify-center text-center py-2">
+                                                <img
+                                                    src="/Images/Weather Icons/sun.png"
+                                                    alt="Temperature"
+                                                    className="w-16 h-16 object-contain mb-2"
+                                                />
+                                                <p className="text-2xl sm:text-3xl font-bold font-mono text-[var(--foreground)] tabular-nums">
+                                                    {weather.temperature ?? "N/A"}°C
+                                                </p>
+                                                {!weather.deviceId && weather.source && (
+                                                    <p className="text-xs text-[var(--text-hint)] mt-1 truncate max-w-full">
+                                                        {weather.source}
+                                                    </p>
                                                 )}
                                             </div>
-                                        </div>
-                                        {/* Temperature */}
-                                        <div className="flex items-center gap-3">
-                                            <img
-                                                src="/Images/Weather Icons/sun.png"
-                                                alt="Temperature"
-                                                className="w-10 h-10 sm:w-12 sm:h-12 object-contain shrink-0"
-                                            />
 
-                                            <div>
-                                                <p className="text-xs text-gray-400">
-                                                    Temperature
-                                                </p>
+                                            {/* Right: Weather Metrics */}
+                                            <div className="flex-1 min-w-0 divide-y divide-[var(--border)]">
 
-                                                <p className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-100">
-                                                    {weather.temperature ?? "N/A"} °C
-                                                </p>
+                                                <div className="flex items-center justify-between gap-3 py-2.5">
+                                                    <p className="text-xs sm:text-sm text-[var(--text-hint)]">
+                                                        Humidity
+                                                    </p>
+
+                                                    <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
+                                                        {weather.humidity ?? "N/A"} %
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-3 py-2.5">
+                                                    <p className="text-xs sm:text-sm text-[var(--text-hint)]">
+                                                        Wind Speed
+                                                    </p>
+
+                                                    <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
+                                                        {weather.windSpeed ?? "N/A"} m/s
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-3 py-2.5">
+                                                    <p className="text-xs sm:text-sm text-[var(--text-hint)]">
+                                                        Wind Direction
+                                                    </p>
+
+                                                    <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
+                                                        {weather.windDirection ?? "N/A"}
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-3 py-2.5">
+                                                    <p className="text-xs sm:text-sm text-[var(--text-hint)]">
+                                                        Rain Last Hour
+                                                    </p>
+
+                                                    <p className="text-xs sm:text-sm font-mono font-medium text-[var(--foreground)] text-right">
+                                                        {weather.rainLastHour ?? "N/A"}
+                                                    </p>
+                                                </div>
+
                                             </div>
-                                        </div>
-
-                                        {/* Other Weather Values */}
-                                        <div className="mt-3">
-
-                                            <div className="flex items-center gap-3 sm:gap-4 p-1.5 sm:p-2">
-                                                <Droplets
-                                                    size={18}
-                                                    className="text-[#00615C] dark:text-[#00E5A3] shrink-0"
-                                                />
-
-                                                <p className="flex-1 text-xs sm:text-sm text-gray-400">
-                                                    Humidity
-                                                </p>
-
-                                                <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
-                                                    {weather.humidity ?? "N/A"} %
-                                                </p>
-                                            </div>
-
-                                            <hr className="my-2 border-gray-200 dark:border-gray-800" />
-
-                                            <div className="flex items-center gap-3 sm:gap-4 p-1.5 sm:p-2">
-                                                <Wind
-                                                    size={18}
-                                                    className="text-[#00615C] dark:text-[#00E5A3] shrink-0"
-                                                />
-
-                                                <p className="flex-1 text-xs sm:text-sm text-gray-400">
-                                                    Wind Speed
-                                                </p>
-
-                                                <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
-                                                    {weather.windSpeed ?? "N/A"} m/s
-                                                </p>
-                                            </div>
-
-                                            <hr className="my-2 border-gray-200 dark:border-gray-800" />
-
-                                            <div className="flex items-center gap-3 sm:gap-4 p-1.5 sm:p-2">
-                                                <Compass
-                                                    size={18}
-                                                    className="text-[#00615C] dark:text-[#00E5A3] shrink-0"
-                                                />
-
-                                                <p className="flex-1 text-xs sm:text-sm text-gray-400">
-                                                    Wind Direction
-                                                </p>
-
-                                                <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
-                                                    {weather.windDirection ?? "N/A"}
-                                                </p>
-                                            </div>
-
-                                            <hr className="my-2 border-gray-200 dark:border-gray-800" />
-
-                                            <div className="flex items-center gap-3 sm:gap-4 p-1.5 sm:p-2">
-                                                <CloudRain
-                                                    size={18}
-                                                    className="text-[#00615C] dark:text-[#00E5A3] shrink-0"
-                                                />
-
-                                                <p className="flex-1 text-xs sm:text-sm text-gray-400">
-                                                    Rain Last Hour
-                                                </p>
-
-                                                <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 text-right">
-                                                    {weather.rainLastHour ?? "N/A"}
-                                                </p>
-                                            </div>
-
                                         </div>
 
                                         {/* Last Updated */}
-                                        <div className="mt-4 pt-3 border-t border-gray-200 dark:border-gray-800">
-                                            <p className="text-xs text-gray-400">
+                                        <div className="pt-3 border-t border-[var(--border)]">
+                                            <p className="text-xs font-mono text-[var(--text-hint)]">
                                                 Last Updated:{" "}
                                                 {weather.fetchedAt
                                                     ? new Date(weather.fetchedAt).toLocaleString()
@@ -347,9 +303,7 @@ export default function FarmCard({ farm, currentUser }: FarmCardProps) {
 
                                     </div>
 
-
                                 ))}
-
 
                             </div>
 

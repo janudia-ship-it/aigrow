@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -52,11 +53,25 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
 
     const linkClass = (href: string) => {
         const isActive = pathname === href || pathname.startsWith(`${href}/`);
-        return `flex items-center gap-4 rounded-lg px-4 py-3 text-sm transition-all duration-200 ${isActive
-            ? "bg-[#004C4B] text-white dark:bg-[#007A78] dark:text-white font-medium"
-            : "text-[#004C4B] dark:text-gray-300 hover:bg-[#E8F2EF] dark:hover:bg-gray-800"
+        return `flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] dark:focus-visible:ring-[var(--color-accent-mint)] ${isActive
+            ? "bg-[var(--color-primary)] text-white dark:bg-[var(--color-fertigating-bg-dark)] dark:text-[var(--color-accent-mint)] font-medium"
+            : "text-[var(--foreground)]/80 hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
             }`;
     };
+
+    const isRouteActive = (href: string) =>
+        pathname === href || pathname.startsWith(`${href}/`);
+
+    useEffect(() => {
+        if (!isMobile || !isOpen || !onClose) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                onClose();
+            }
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [isMobile, isOpen, onClose]);
 
     const handleLinkClick = () => {
         if (isMobile && onClose) {
@@ -65,7 +80,7 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
     };
 
     const navContent = (
-        <nav className="space-y-1">
+        <nav aria-label="Primary navigation" className="space-y-1">
             {/* Base items — all roles */}
             {baseNavItems.map((item) => {
                 const Icon = item.icon;
@@ -74,6 +89,7 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
                         key={item.href}
                         href={item.href}
                         onClick={handleLinkClick}
+                        aria-current={isRouteActive(item.href) ? "page" : undefined}
                         className={linkClass(item.href)}
                     >
                         <Icon size={18} strokeWidth={2} />
@@ -84,60 +100,58 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
 
             {/* Admin / SuperAdmin extra tabs */}
             {showAdminTabs && (
-                <>
-                    <div className="pt-2 pb-1">
-                        <div className="border-t border-gray-200 dark:border-gray-800" />
-                    </div>
+                <div className="pt-3 mt-3 border-t border-[var(--border)] space-y-1">
+                    <p className="px-3 pb-1 text-xs font-medium text-[var(--text-hint)]">
+                        Administration
+                    </p>
 
                     <Link
                         href="/all-farms"
                         onClick={handleLinkClick}
+                        aria-current={isRouteActive("/all-farms") ? "page" : undefined}
                         className={linkClass("/all-farms")}
                     >
-                        <Layers size={18} strokeWidth={2} />
+                        <Layers size={18} strokeWidth={1.75} />
                         <span>All Farms</span>
                     </Link>
 
                     <Link
                         href="/all-devices"
                         onClick={handleLinkClick}
+                        aria-current={isRouteActive("/all-devices") ? "page" : undefined}
                         className={linkClass("/all-devices")}
                     >
-                        <Cpu size={18} strokeWidth={2} />
+                        <Cpu size={18} strokeWidth={1.75} />
                         <span>All Devices</span>
                     </Link>
-                </>
-            )}
 
-            {showSuperAdminTabs && (
-                <>
-                    <div className="pt-2 pb-1">
-                        <div className="border-t border-gray-200 dark:border-gray-800" />
-                    </div>
-                    <Link
-                        href="/all-users"
-                        onClick={handleLinkClick}
-                        className={linkClass("/all-users")}
-                    >
-                        <Users size={18} strokeWidth={2} />
-                        <span>All Users</span>
-                    </Link>
-                </>
+                    {showSuperAdminTabs && (
+                        <Link
+                            href="/all-users"
+                            onClick={handleLinkClick}
+                            aria-current={isRouteActive("/all-users") ? "page" : undefined}
+                            className={linkClass("/all-users")}
+                        >
+                            <Users size={18} strokeWidth={1.75} />
+                            <span>All Users</span>
+                        </Link>
+                    )}
+                </div>
             )}
         </nav>
     );
 
     const logoutSection = (
-        <div className="border-t border-gray-200 dark:border-gray-800 px-3 pt-5">
+        <div className="border-t border-[var(--border)] pt-3">
             <button
                 type="button"
-                className="flex w-full items-center gap-4 text-sm text-[#004C4B] dark:text-gray-300 transition-colors hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[var(--foreground)]/80 transition-colors duration-150 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 onClick={() => {
                     if (isMobile && onClose) onClose();
                     handleLogout();
                 }}
             >
-                <LogOut size={18} />
+                <LogOut size={18} strokeWidth={1.75} />
                 <span>Logout</span>
             </button>
         </div>
@@ -148,28 +162,28 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
         if (!isOpen) return null;
 
         return (
-            <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true">
+            <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
                 {/* Backdrop */}
                 <div
-                    className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
+                    className="fixed inset-0 bg-black/50 transition-opacity"
                     onClick={onClose}
                     aria-hidden="true"
                 />
 
                 {/* Off-canvas Sheet */}
-                <aside className="relative z-50 w-[270px] max-w-[85vw] h-full flex flex-col justify-between bg-white dark:bg-[#0d0d0d] border-r border-gray-200 dark:border-gray-800 p-5 shadow-2xl overflow-y-auto">
+                <aside className="relative z-50 w-[260px] max-w-[85vw] h-full flex flex-col justify-between bg-[var(--surface)] border-r border-[var(--border)] p-4 shadow-xl overflow-y-auto">
                     <div>
                         {/* Drawer Header: Logo + Close */}
-                        <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-100 dark:border-gray-800">
+                        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border)]">
                             <div className="flex items-center gap-2.5">
                                 <Image
                                     src="/Images/Aigrow-logo.png"
                                     alt="AiGrow Logo"
-                                    width={32}
-                                    height={32}
+                                    width={28}
+                                    height={28}
                                     className="object-contain"
                                 />
-                                <span className="font-bold text-lg text-[#004C4B] dark:text-[#00E5A3]">
+                                <span className="font-semibold text-base tracking-tight text-[var(--text-heading)]">
                                     AiGrow
                                 </span>
                             </div>
@@ -177,9 +191,9 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
                                 type="button"
                                 onClick={onClose}
                                 aria-label="Close menu"
-                                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-hint)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                             >
-                                <X size={20} />
+                                <X size={18} />
                             </button>
                         </div>
 
@@ -196,7 +210,7 @@ export function Sidebar({ user, isMobile = false, isOpen = false, onClose }: Sid
 
     // Desktop Static Sidebar
     return (
-        <aside className="w-[196px] shrink-0 h-full flex flex-col justify-between rounded-xl px-4 py-6 bg-white dark:bg-[#0d0d0d] border border-gray-200 dark:border-gray-800">
+        <aside className="w-[240px] shrink-0 h-full flex flex-col justify-between px-3 py-4 bg-[var(--surface)] border-r border-[var(--border)]">
             <div className="flex-1 min-h-0 overflow-y-auto">
                 {navContent}
             </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { getAdminFeedIrrigations } from "../services/device-service";
 import type { FeedIrrigation } from "../types/device";
 
@@ -9,47 +10,28 @@ export function useFeedIrrigations(
     isFertigator: boolean,
     isAdmin: boolean = false
 ) {
-    const [irrigations, setIrrigations] = useState<FeedIrrigation[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const isEnabled =
+        isFertigator &&
+        isAdmin &&
+        deviceId !== null &&
+        !isNaN(deviceId) &&
+        deviceId > 0;
 
-    const fetchIrrigations = useCallback(async () => {
-        if (
-            !isFertigator ||
-            !isAdmin ||
-            deviceId === null ||
-            isNaN(deviceId) ||
-            deviceId <= 0
-        ) {
-            setIrrigations([]);
-            setError(null);
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            setError(null);
-            const data = await getAdminFeedIrrigations(deviceId);
-            setIrrigations(data);
-        } catch (err) {
-            setError(
-                err instanceof Error ? err.message : "Failed to load feed irrigations"
-            );
-            setIrrigations([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [deviceId, isFertigator, isAdmin]);
-
-    useEffect(() => {
-        fetchIrrigations();
-    }, [fetchIrrigations]);
+    const {
+        data: irrigations = [] as FeedIrrigation[],
+        isLoading: loading,
+        error,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.devices.feedIrrigations(deviceId, isAdmin),
+        queryFn: () => getAdminFeedIrrigations(deviceId as number),
+        enabled: isEnabled,
+    });
 
     return {
         irrigations,
         loading,
-        error,
-        refetch: fetchIrrigations,
+        error: error instanceof Error ? error.message : null,
+        refetch,
     };
 }
