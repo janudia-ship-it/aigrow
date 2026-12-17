@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { X, Loader2, AlertCircle, Plus, Cpu, ChevronDown } from "lucide-react";
 import { createDevice } from "../services/device-service";
 import { DEVICE_TYPES, type DeviceType } from "../types/device";
@@ -20,6 +22,7 @@ export default function AddDeviceModal({
     onClose,
     onDeviceCreated,
 }: AddDeviceModalProps) {
+    const queryClient = useQueryClient();
     const { zones } = useFarmZones(isOpen ? farmId : null);
 
     const [name, setName] = useState("");
@@ -91,6 +94,9 @@ export default function AddDeviceModal({
                 isShared,
                 mqttIntervalSeconds: interval,
             });
+
+            await queryClient.invalidateQueries({ queryKey: queryKeys.devices.all });
+            await queryClient.invalidateQueries({ queryKey: queryKeys.farms.all });
 
             handleReset();
             onDeviceCreated();

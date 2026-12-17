@@ -12,6 +12,7 @@ import {
     RefreshCw,
     AlertCircle,
     ChevronRight,
+    ChevronDown,
     Cpu,
     MapPin,
     BarChart2,
@@ -19,7 +20,9 @@ import {
     Layers,
 } from "lucide-react";
 import type { Sensor, SensorType, SensorReadings, SensorReadingPoint, DeviceDetails } from "../types/device";
+import type { DeviceLive } from "../types/live.types";
 import { getSensorReadings, getDeviceById, getSensorTypes } from "../services/device-service";
+import { useLiveDevice } from "../hooks/use-live-device";
 import DeviceBreadcrumb from "./device-breadcrumb";
 import { useDevicesBasePath } from "../hooks/use-devices-base-path";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,7 +32,7 @@ interface SensorDetailViewProps {
     deviceId?: number;
 }
 
-type TimeRangeOption = "24h" | "7d" | "30d" | "custom";
+type TimeRangeOption = "live" | "24h" | "7d" | "30d" | "custom";
 
 function toLocalDateInputValue(date: Date): string {
     const y = date.getFullYear();
@@ -96,6 +99,9 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
     const [loadingReadings, setLoadingReadings] = useState(false);
     const [loadingDevice, setLoadingDevice] = useState(!!deviceId);
     const [error, setError] = useState<string | null>(null);
+    const [liveStatus, setLiveStatus] = useState<string | null>(null);
+    const [liveLastSeenAt, setLiveLastSeenAt] = useState<string | null>(null);
+    const [liveCurrentValue, setLiveCurrentValue] = useState<number | null | undefined>(undefined);
     const [hoveredCoord, setHoveredCoord] = useState<{
         x: number;
         y: number;
@@ -160,7 +166,10 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
 
     const handleRangePreset = (range: TimeRangeOption) => {
         setSelectedRange(range);
-        if (range === "24h") {
+        if (range === "live") {
+            setToDate(todayStr);
+            setFromDate(todayStr);
+        } else if (range === "24h") {
             setToDate(todayStr);
             setFromDate(addDaysToDateInput(todayStr, -1));
         } else if (range === "7d") {
@@ -183,7 +192,7 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 range === "custom"
                     ? `${sensorId}-custom-${fromDate}-${toDate}`
                     : `${sensorId}-${range}`;
-            if (!force && cacheRef.current[cacheKey]) {
+            if (range !== "live" && !force && cacheRef.current[cacheKey]) {
                 setReadingsData(cacheRef.current[cacheKey]);
                 setLoadingReadings(false);
                 setError(null);
@@ -203,7 +212,9 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 } else {
                     const now = new Date();
                     let fromStart: Date;
-                    if (range === "24h") {
+                    if (range === "live") {
+                        fromStart = new Date(now.getTime() - 60 * 60 * 1000);
+                    } else if (range === "24h") {
                         fromStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
                     } else if (range === "7d") {
                         fromStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -216,7 +227,9 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 }
 
                 const data = await getSensorReadings(sensorId, from, to);
-                cacheRef.current[cacheKey] = data;
+                if (range !== "live") {
+                    cacheRef.current[cacheKey] = data;
+                }
                 setReadingsData(data);
             } catch (err: any) {
                 setError(err.message || "Failed to load sensor readings.");
@@ -230,6 +243,98 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
     useEffect(() => {
         fetchReadings(selectedRange);
     }, [selectedRange, fromDate, toDate, fetchReadings]);
+
+    const effectiveDeviceId = deviceId ?? device?.id ?? null;
+
+    const handleDeviceLive = useCallback(
+        (payload: DeviceLive) => {
+            setLiveStatus(payload.status);
+            setLiveLastSeenAt(payload.lastSeenAt);
+
+            const sensorLive = payload.sensors?.find((s) => s.id === sensorId);
+            if (sensorLive) {
+                setLiveCurrentValue(sensorLive.value);
+            } else if (payload.status !== "Online") {
+                setLiveCurrentValue(null);
+            }
+
+            if (selectedRange === "live" && sensorLive) {
+                const timestamp = payload.lastSeenAt || formatFarmLocalTime(new Date());
+                const latestMs = new Date(timestamp).getTime();
+                const cutoffMs = !isNaN(latestMs) ? latestMs - 60 * 60 * 1000 : null;
+
+                setReadingsData((prev) => {
+                    if (!prev) return prev;
+                    const newPoint: SensorReadingPoint = {
+                        time: timestamp,
+                        avg: sensorLive.value,
+                        min: sensorLive.value,
+                        max: sensorLive.value,
+                    };
+                    const existing = prev.points || [];
+                    const lastExisting = existing[existing.length - 1];
+                    const updatedPoints =
+                        lastExisting && lastExisting.time === timestamp
+                            ? [...existing.slice(0, -1), newPoint]
+                            : [...existing, newPoint];
+
+                    const trimmedPoints =
+                        cutoffMs !== null
+                            ? updatedPoints.filter((pt) => {
+                                  const t = new Date(pt.time).getTime();
+                                  return isNaN(t) || t >= cutoffMs;
+                              })
+                            : updatedPoints;
+
+                    return {
+                        ...prev,
+                        to: timestamp,
+                        points: trimmedPoints,
+                    };
+                });
+            }
+        },
+        [sensorId, selectedRange]
+    );
+
+    const handleLiveReload = useCallback(() => {
+        if (effectiveDeviceId) {
+            getDeviceById(effectiveDeviceId)
+                .then((dev) => setDevice(dev))
+                .catch((err) => {
+                    setDevice(null);
+                    setError(err instanceof Error ? err.message : "Device not found.");
+                });
+        }
+        void fetchReadings(selectedRange, true);
+    }, [effectiveDeviceId, fetchReadings, selectedRange]);
+
+    const handleDeviceRemoved = useCallback(() => {
+        setDevice(null);
+        setReadingsData(null);
+        if (effectiveDeviceId) {
+            getDeviceById(effectiveDeviceId)
+                .then((dev) => setDevice(dev))
+                .catch((err) => {
+                    setError(err instanceof Error ? err.message : "Device not found.");
+                });
+        } else {
+            setError("Device not found.");
+        }
+    }, [effectiveDeviceId]);
+
+    const { connectionState: liveConnectionState } = useLiveDevice({
+        deviceId: effectiveDeviceId,
+        enabled: Boolean(effectiveDeviceId),
+        onDeviceLive: handleDeviceLive,
+        onDeviceRemoved: handleDeviceRemoved,
+        onReconnected: handleLiveReload,
+    });
+
+    const effectiveStatus = liveStatus ?? device?.status ?? null;
+    const effectiveLastSeenAt = liveLastSeenAt ?? device?.lastSeenAt ?? null;
+    const effectiveCurrentValue =
+        liveCurrentValue !== undefined ? liveCurrentValue : currentSensor?.value;
 
     // Extract valid points & stats
     const { validPoints, minVal, maxVal, avgVal, latestPoint } = useMemo(() => {
@@ -464,13 +569,47 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                         <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] truncate">
                             {currentSensor?.name || `Sensor #${sensorId}`}
                         </h1>
-                        <p className="text-xs font-mono text-[var(--text-hint)] mt-0.5">
-                            Sensor ID: #{sensorId}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--text-hint)] mt-1">
+                            {effectiveStatus && (
+                                <span
+                                    className={`inline-flex items-center gap-1.5 font-medium ${
+                                        effectiveStatus === "Online"
+                                            ? "text-emerald-600 dark:text-[#00E5A3]"
+                                            : "text-[var(--text-hint)]"
+                                    }`}
+                                >
+                                    <span
+                                        className={`h-1.5 w-1.5 rounded-full ${
+                                            effectiveStatus === "Online"
+                                                ? "bg-emerald-500 dark:bg-[#00E5A3]"
+                                                : "bg-gray-400"
+                                        }`}
+                                    />
+                                    {effectiveStatus}
+                                </span>
+                            )}
+                            <span className="font-mono">#{sensorId}</span>
+                            {effectiveLastSeenAt && (
+                                <span>Last seen {formatFullDisplayDate(effectiveLastSeenAt)}</span>
+                            )}
+                        </div>
                     </div>
 
-                    {/* Right Badges */}
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {/* Right Badges & Live Reading */}
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        {effectiveCurrentValue !== null && effectiveCurrentValue !== undefined && (
+                            <div className="flex items-baseline gap-1.5 pr-1">
+                                <span className="text-xs text-[var(--text-hint)]">Now</span>
+                                <span className="text-xl sm:text-2xl font-bold tabular-nums text-[var(--foreground)]">
+                                    {effectiveCurrentValue}
+                                </span>
+                                {displayUnit && (
+                                    <span className="text-xs font-medium text-[var(--text-hint)]">
+                                        {displayUnit}
+                                    </span>
+                                )}
+                            </div>
+                        )}
                         <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]">
                             {displayName}
                         </span>
@@ -513,28 +652,55 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 </div>
             </div>
 
-            {/* Time Range & Calendar Filter Bar (before Current Reading card) */}
+            {/* Time Range & Calendar Filter Bar */}
             <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div
-                        role="group"
-                        aria-label="Time range presets"
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1"
-                    >
-                        {(["24h", "7d", "30d", "custom"] as TimeRangeOption[]).map((range) => (
-                            <button
-                                key={range}
-                                type="button"
-                                aria-pressed={selectedRange === range}
-                                onClick={() => handleRangePreset(range)}
-                                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${selectedRange === range
-                                    ? "bg-[var(--color-primary)] text-white dark:bg-[var(--color-accent-mint)] dark:text-[#001A1A]"
-                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                    }`}
+                    <div className="flex items-center gap-2.5">
+                        <div className="relative">
+                            <select
+                                aria-label="Time range"
+                                value={selectedRange}
+                                onChange={(e) => handleRangePreset(e.target.value as TimeRangeOption)}
+                                className={`appearance-none h-10 pl-3.5 pr-9 rounded-lg border bg-[var(--surface)] text-sm font-medium text-[var(--foreground)] focus:outline-none cursor-pointer transition-colors ${
+                                    selectedRange === "live"
+                                        ? "border-emerald-500 dark:border-[#00E5A3] ring-1 ring-emerald-500/20 dark:ring-[#00E5A3]/20"
+                                        : "border-[var(--input-border)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)]"
+                                }`}
                             >
-                                {range === "custom" ? "Custom" : range}
-                            </button>
-                        ))}
+                                <option value="live">Live (last hour)</option>
+                                <option value="24h">Last 24 hours</option>
+                                <option value="7d">Last 7 days</option>
+                                <option value="30d">Last 30 days</option>
+                                <option value="custom">Custom range</option>
+                            </select>
+                            <ChevronDown
+                                size={15}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-hint)]"
+                            />
+                        </div>
+
+                        {selectedRange === "live" && (
+                            <span
+                                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium border ${
+                                    liveConnectionState === "connected"
+                                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-[#00E5A3]"
+                                        : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-hint)]"
+                                }`}
+                            >
+                                <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                        liveConnectionState === "connected"
+                                            ? "bg-emerald-500 dark:bg-[#00E5A3] animate-pulse"
+                                            : "bg-amber-500"
+                                    }`}
+                                />
+                                {liveConnectionState === "connected"
+                                    ? "Live"
+                                    : liveConnectionState === "reconnecting"
+                                        ? "Reconnecting…"
+                                        : "Connecting…"}
+                            </span>
+                        )}
                     </div>
 
                     <div className="flex flex-wrap items-end gap-2.5">
@@ -609,8 +775,8 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                 <div className="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 p-4 shadow-xs">
                     <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Current Reading</p>
                     <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">
-                        {currentSensor?.value !== null && currentSensor?.value !== undefined
-                            ? `${currentSensor.value} ${displayUnit}`
+                        {effectiveCurrentValue !== null && effectiveCurrentValue !== undefined
+                            ? `${effectiveCurrentValue} ${displayUnit}`
                             : latestPoint?.avg !== null && latestPoint?.avg !== undefined
                                 ? `${latestPoint.avg} ${displayUnit}`
                                 : "—"}
@@ -627,7 +793,15 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                         {avgVal !== null ? `${avgVal.toFixed(1)} ${displayUnit}` : "—"}
                     </p>
                     <p className="text-[11px] text-gray-400 mt-1">
-                        Over selected {selectedRange === "24h" ? "24 hours" : selectedRange === "7d" ? "7 days" : "30 days"}
+                        {selectedRange === "live"
+                            ? "Over the last hour"
+                            : selectedRange === "24h"
+                                ? "Over selected 24 hours"
+                                : selectedRange === "7d"
+                                    ? "Over selected 7 days"
+                                    : selectedRange === "30d"
+                                        ? "Over selected 30 days"
+                                        : "Over selected range"}
                     </p>
                 </div>
 
@@ -664,7 +838,9 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                         )}
                     </div>
                     <p className="text-xs sm:text-sm text-[var(--text-hint)] mt-1">
-                        The average of each period as a line, with the lowest and highest values as a band. Gaps mean no data.
+                        {selectedRange === "live"
+                            ? "The last hour, updated as new readings arrive. Gaps mean no data."
+                            : "The average of each period as a line, with the lowest and highest values as a band. Gaps mean no data."}
                     </p>
                 </div>
 
@@ -768,6 +944,40 @@ export default function SensorDetailView({ sensorId, deviceId }: SensorDetailVie
                                             />
                                         </g>
                                     ))}
+
+                                    {/* Live Endpoint Dot & Badge */}
+                                    {selectedRange === "live" && coordinates.length > 0 && (() => {
+                                        const lastCoord = coordinates[coordinates.length - 1];
+                                        const lastVal = lastCoord.point.avg ?? lastCoord.point.min ?? lastCoord.point.max;
+                                        return (
+                                            <g className="pointer-events-none">
+                                                <circle
+                                                    cx={lastCoord.x}
+                                                    cy={lastCoord.y}
+                                                    r="4.5"
+                                                    className="fill-emerald-600 dark:fill-[#00E5A3] stroke-[var(--surface)] stroke-2"
+                                                />
+                                                {lastVal !== null && lastVal !== undefined && (
+                                                    <g transform={`translate(${Math.min(chartWidth - 88, lastCoord.x + 8)}, ${Math.max(12, lastCoord.y - 10)})`}>
+                                                        <rect
+                                                            width="80"
+                                                            height="20"
+                                                            rx="5"
+                                                            className="fill-[var(--color-primary)] dark:fill-[#00E5A3]"
+                                                        />
+                                                        <text
+                                                            x="40"
+                                                            y="13.5"
+                                                            textAnchor="middle"
+                                                            className="fill-white dark:fill-[#001A1A] text-[10px] font-semibold font-mono"
+                                                        >
+                                                            {`${lastVal}${displayUnit ? ` ${displayUnit}` : ""}`}
+                                                        </text>
+                                                    </g>
+                                                )}
+                                            </g>
+                                        );
+                                    })()}
 
                                     {/* Hover Crosshair & Active Dot */}
                                     {hoveredCoord && (

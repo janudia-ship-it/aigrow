@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import {
     Cpu,
     ArrowLeft,
@@ -80,8 +82,10 @@ import SetActuatorModeModal from "./set-actuator-mode-modal";
 import SetActuatorOverrideModal from "./set-actuator-override-modal";
 import { canUpdateDevice, canRenameSensor, canRenameActuator } from "@/features/farms/utils/permissions";
 import { useFarmMembers } from "@/features/farms/hooks/use-farm-members";
+import { useLiveDevice } from "../hooks/use-live-device";
+import type { DeviceLive } from "../types/live.types";
 import type { UserProfile } from "@/features/auth/types/auth.types";
-import type { Sensor, Actuator, FertilizerTank, ServedArea, FeedIrrigation, FertigatorFeed, FertigatorFeedSummary, FertigationRecipe, FertigationSchedule } from "../types/device";
+import type { DeviceDetails, AdminDeviceDetails, Sensor, Actuator, FertilizerTank, ServedArea, FeedIrrigation, FertigatorFeed, FertigatorFeedSummary, FertigationRecipe, FertigationSchedule } from "../types/device";
 
 function formatFeedAreaTitle(area: ServedArea | null): string {
     if (!area) return "Area not set";
@@ -204,11 +208,69 @@ export default function DeviceDetailView({
         }
     }, [user]);
 
+    const queryClient = useQueryClient();
     const isAuthorizedAdmin = canUpdateDevice(user);
     const { device, loading, error, refetch } = useDeviceById(
         deviceId,
         isAuthorizedAdmin
     );
+
+    const handleDeviceLive = useCallback(
+        (payload: DeviceLive) => {
+            queryClient.setQueryData<DeviceDetails | AdminDeviceDetails | null>(
+                queryKeys.devices.detail(deviceId, isAuthorizedAdmin),
+                (prev) => {
+                    if (!prev) return prev;
+                    const sensorValueMap = new Map<number, number | null>(
+                        payload.sensors.map((s) => [s.id, s.value])
+                    );
+                    const actuatorValueMap = new Map<number, number | null>(
+                        payload.actuators.map((a) => [a.id, a.value])
+                    );
+                    const updatedSensors = prev.sensors.map((sensor) =>
+                        sensorValueMap.has(sensor.id)
+                            ? { ...sensor, value: sensorValueMap.get(sensor.id) ?? null }
+                            : sensor
+                    );
+                    const updatedActuators = prev.actuators.map((actuator) =>
+                        actuatorValueMap.has(actuator.id)
+                            ? { ...actuator, value: actuatorValueMap.get(actuator.id) ?? null }
+                            : actuator
+                    );
+                    return {
+                        ...prev,
+                        status: payload.status,
+                        lastSeenAt: payload.lastSeenAt,
+                        sensors: updatedSensors,
+                        actuators: updatedActuators,
+                    };
+                }
+            );
+        },
+        [queryClient, deviceId, isAuthorizedAdmin]
+    );
+
+    const handleLiveReload = useCallback(() => {
+        void refetch();
+    }, [refetch]);
+
+    const handleDeviceRemoved = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.devices.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.farms.all });
+        queryClient.setQueryData<DeviceDetails | AdminDeviceDetails | null>(
+            queryKeys.devices.detail(deviceId, isAuthorizedAdmin),
+            null
+        );
+        void refetch();
+    }, [queryClient, deviceId, isAuthorizedAdmin, refetch]);
+
+    const { connectionState: liveConnectionState } = useLiveDevice({
+        deviceId,
+        enabled: Boolean(deviceId && device),
+        onDeviceLive: handleDeviceLive,
+        onDeviceRemoved: handleDeviceRemoved,
+        onReconnected: handleLiveReload,
+    });
     const isFertigator = device?.deviceType?.toLowerCase() === "fertigator";
     const {
         tanks: fertilizerTanks,
@@ -492,6 +554,12 @@ export default function DeviceDetailView({
                                 <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-mono font-medium text-[var(--text-hint)]">
                                     {device.sensors?.length ?? 0}
                                 </span>
+                                {liveConnectionState === "connected" && (
+                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#00E5A3]">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-[#00E5A3] animate-pulse" />
+                                        Live
+                                    </span>
+                                )}
                             </div>
                             {isAuthorizedAdmin && (
                                 <button
@@ -544,9 +612,17 @@ export default function DeviceDetailView({
                     {/* Actuators Section */}
                     <div className="rounded-xl border border-[var(--card-border)] p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]">
                         <div className="flex items-center justify-between  mb-4 flex-wrap gap-2">
-                            <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
-                                Actuators
-                            </h2>
+                            <div className="flex items-center gap-2.5">
+                                <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                                    Actuators
+                                </h2>
+                                {liveConnectionState === "connected" && (
+                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#00E5A3]">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-[#00E5A3] animate-pulse" />
+                                        Live
+                                    </span>
+                                )}
+                            </div>
                             <div className="flex items-center gap-2">
                                 <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text-hint)]">
                                     {device.actuators?.length ?? 0} {device.actuators?.length === 1 ? "actuator" : "actuators"}
@@ -2148,7 +2224,13 @@ export default function DeviceDetailView({
                     isOpen={isDeleteModalOpen}
                     onClose={() => setIsDeleteModalOpen(false)}
                     onDeviceDeleted={() => {
-                        router.push("/farm");
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.devices.all });
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.farms.all });
+                        if (typeof window !== "undefined" && window.history.length > 1) {
+                            router.back();
+                        } else {
+                            router.push("/farm");
+                        }
                     }}
                 />
             )}

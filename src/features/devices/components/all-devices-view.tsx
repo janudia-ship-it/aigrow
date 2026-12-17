@@ -81,6 +81,7 @@ export default function AllDevicesView() {
         setFarmId,
         setDeviceType,
         resetFilters,
+        refetch,
     } = useAllDevices(20);
 
     const [farms, setFarms] = useState<Farm[]>([]);
@@ -189,7 +190,10 @@ export default function AllDevicesView() {
                     farmId={farmId || farms[0].id}
                     isOpen={isAddDeviceOpen}
                     onClose={() => setIsAddDeviceOpen(false)}
-                    onDeviceCreated={() => resetFilters()}
+                    onDeviceCreated={() => {
+                        resetFilters();
+                        void refetch();
+                    }}
                 />
             )}
 
