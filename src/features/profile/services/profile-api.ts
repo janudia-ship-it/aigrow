@@ -120,13 +120,14 @@ export async function updateProfileApi(
     formData.append("address", data.address.trim());
   }
 
-  if (typeof data.removeProfilePicture === "boolean") {
-    formData.append("removeProfilePicture", String(data.removeProfilePicture));
-  }
-
   if (data.profilePicture) {
-    const filename = (data.profilePicture as File).name || "profilePicture.png";
-    formData.append("profilePicture", data.profilePicture, filename);
+    const file = data.profilePicture as File;
+    const filename = file.name || "profilePicture.png";
+    const buffer = await file.arrayBuffer();
+    const uploadFile = new File([buffer], filename, {
+      type: file.type || "image/png",
+    });
+    formData.append("profilePicture", uploadFile, filename);
   }
 
   const response = await fetch(url, {

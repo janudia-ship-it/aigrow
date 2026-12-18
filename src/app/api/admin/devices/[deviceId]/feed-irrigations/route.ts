@@ -53,7 +53,7 @@ export async function GET(
         }
 
         const response = await fetch(
-            `${BACKEND_URL}/api/v1/admin/devices/${id}/feed-irrigations`,
+            `${BACKEND_URL}/api/v1/devices/${id}/feed-irrigations`,
             {
                 method: "GET",
                 headers: {

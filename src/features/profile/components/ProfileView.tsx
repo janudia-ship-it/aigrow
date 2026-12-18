@@ -106,6 +106,10 @@ export function ProfileView({ user }: ProfileViewProps) {
     setPreviewUrl(URL.createObjectURL(file));
   };
 
+  const initialCountry = (user.country || "LK").toUpperCase();
+  const initialCountryCode =
+    COUNTRY_CODES.find((c) => c.country === initialCountry)?.code || "+94";
+
   // Profile Details Form
   const {
     register: registerProfile,
@@ -119,8 +123,8 @@ export function ProfileView({ user }: ProfileViewProps) {
       lastName: user.lastName || "",
       userName: user.userName || "",
       email: user.email || "",
-      countryCode: "+94",
-      country: user.country || "LK",
+      countryCode: initialCountryCode,
+      country: initialCountry,
       phoneNumber: user.phoneNumber || "",
       address: user.address || "",
     },
@@ -156,37 +160,23 @@ export function ProfileView({ user }: ProfileViewProps) {
     setProfileSuccess("");
 
     try {
-      let response: Response;
-
-      // Check if a new picture was selected
+      const formData = new FormData();
+      formData.append("firstName", (data.firstName || "").trim());
+      formData.append("lastName", (data.lastName || "").trim());
+      formData.append("userName", (data.userName || user.userName || "").trim());
+      formData.append("email", (data.email || user.email || "").trim());
+      if (data.countryCode) formData.append("countryCode", data.countryCode);
+      formData.append("country", (data.country || initialCountry || "LK").trim().toUpperCase());
+      formData.append("phoneNumber", (data.phoneNumber || "").trim());
+      formData.append("address", (data.address || "").trim());
       if (selectedFile) {
-        const formData = new FormData();
-        formData.append("firstName", (data.firstName || "").trim());
-        formData.append("lastName", (data.lastName || "").trim());
-        formData.append("userName", (data.userName || "").trim());
-        formData.append("email", (data.email || "").trim());
-        formData.append("countryCode", data.countryCode);
-        if (data.country) formData.append("country", data.country);
-        if (data.phoneNumber) formData.append("phoneNumber", data.phoneNumber.trim());
-        if (data.address) formData.append("address", data.address.trim());
-
-        // Append binary file
         formData.append("profilePicture", selectedFile, selectedFile.name);
-
-        response = await fetch("/api/user/profile", {
-          method: "PUT",
-          // IMPORTANT: Do NOT specify Content-Type header here.
-          // The browser will automatically set 'multipart/form-data; boundary=...'
-          body: formData,
-        });
-      } else {
-        // Standard JSON update if no photo was selected
-        response = await fetch("/api/user/profile", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        });
       }
+
+      const response = await fetch("/api/user/profile", {
+        method: "PUT",
+        body: formData,
+      });
 
       const result = await response.json().catch(() => ({}));
 
@@ -210,8 +200,7 @@ export function ProfileView({ user }: ProfileViewProps) {
       }
 
       // 3. Show success notification and sync server components
-      // setProfileSuccess(result.message || "Profile updated successfully!");
-      toast.success(result.messages || "Profile updated successfully!");
+      toast.success(result.message || "Profile updated successfully!");
       router.refresh();
       setTimeout(() => setProfileSuccess(""), 4000);
     } catch (err) {
@@ -291,7 +280,7 @@ export function ProfileView({ user }: ProfileViewProps) {
                     alt={displayName}
                     fill
                     className="object-cover"
-                    unoptimized={!!previewUrl || !!currentAvatarUrl?.startsWith("http")}
+                    unoptimized
                   />
                 </div>
                 <button
@@ -416,7 +405,8 @@ export function ProfileView({ user }: ProfileViewProps) {
                   placeholder="User name"
                   startIcon={<User className="h-4 w-4 text-gray-400" />}
                   error={!!profileErrors.userName}
-                  disabled={profileLoading}
+                  readOnly
+                  className="opacity-70 cursor-not-allowed"
                   {...registerProfile("userName")}
                 />
                 {profileErrors.userName && (
@@ -437,7 +427,8 @@ export function ProfileView({ user }: ProfileViewProps) {
                   startIcon={<Mail className="h-4 w-4 text-gray-400" />}
                   endIcon={<BadgeCheck className="h-5 w-5 text-[#004C4B]" />}
                   error={!!profileErrors.email}
-                  disabled={profileLoading}
+                  readOnly
+                  className="opacity-70 cursor-not-allowed"
                   {...registerProfile("email")}
                 />
                 {profileErrors.email && (

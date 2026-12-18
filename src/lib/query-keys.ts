@@ -27,6 +27,12 @@ export const queryKeys = {
       [...queryKeys.devices.all, "by-farm", farmId] as const,
     detail: (deviceId: number | null, isAdmin: boolean) =>
       [...queryKeys.devices.all, "detail", deviceId, { isAdmin }] as const,
+    climate: (deviceId: number | null) =>
+      [...queryKeys.devices.all, "climate", deviceId] as const,
+    climateReadings: (
+      deviceId: number | null,
+      params: { from: string; to: string; sensorType?: string }
+    ) => [...queryKeys.devices.all, "climate-readings", deviceId, params] as const,
     sensorTypes: (sensorType?: string) =>
       [...queryKeys.devices.all, "sensor-types", sensorType ?? "all"] as const,
     actuatorTypes: (actuatorType?: string) =>

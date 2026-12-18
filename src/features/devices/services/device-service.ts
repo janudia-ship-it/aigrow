@@ -6,6 +6,10 @@ import type {
     DeviceApiResponse,
     DeviceDetails,
     DeviceDetailsApiResponse,
+    ClimateOverview,
+    ClimateOverviewApiResponse,
+    ClimateReadings,
+    ClimateReadingsApiResponse,
     MoveDevicePayload,
     SensorType,
     SensorTypesApiResponse,
@@ -274,6 +278,79 @@ export async function renameDevice(deviceId: number, name: string): Promise<void
         }
         throw new Error(result.errorMessage || "Unable to rename device");
     }
+}
+
+export async function getDeviceClimate(deviceId: number): Promise<ClimateOverview> {
+    const response = await fetch(`/api/devices/${deviceId}/climate`, {
+        method: "GET",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        cache: "no-store",
+    });
+
+    const result: ClimateOverviewApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch climate overview",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4076) {
+            throw new Error("Climate overview is only available for Climate devices.");
+        }
+        throw new Error(result.errorMessage || "Failed to load climate overview");
+    }
+
+    return result.data;
+}
+
+export async function getDeviceClimateReadings(
+    deviceId: number,
+    from: string,
+    to: string,
+    sensorType?: string
+): Promise<ClimateReadings> {
+    const params = new URLSearchParams({ from, to });
+    if (sensorType) {
+        params.set("sensorType", sensorType);
+    }
+
+    const response = await fetch(
+        `/api/devices/${deviceId}/climate/readings?${params.toString()}`,
+        {
+            method: "GET",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            cache: "no-store",
+        }
+    );
+
+    const result: ClimateReadingsApiResponse = await response.json().catch(() => ({
+        errorCode: 500,
+        errorMessage: "Failed to fetch climate readings",
+        success: false,
+        message: null,
+        data: null,
+    }));
+
+    if (!response.ok || !result.success || !result.data) {
+        if (result.errorCode === 3300) {
+            throw new Error("Device not found.");
+        }
+        if (result.errorCode === 4076) {
+            throw new Error("Climate readings are only available for Climate devices.");
+        }
+        throw new Error(result.errorMessage || "Failed to load climate readings");
+    }
+
+    return result.data;
 }
 
 export async function getDeviceById(deviceId: number): Promise<DeviceDetails> {
@@ -1696,11 +1773,11 @@ export async function getAdminDeviceFeeds(
     return result.data;
 }
 
-export async function getAdminFeedIrrigations(
+export async function getFeedIrrigations(
     deviceId: number
 ): Promise<FeedIrrigation[]> {
     const response = await fetch(
-        `/api/admin/devices/${deviceId}/feed-irrigations`,
+        `/api/devices/${deviceId}/feed-irrigations`,
         {
             method: "GET",
             headers: { "Content-Type": "application/json" },
@@ -1724,12 +1801,18 @@ export async function getAdminFeedIrrigations(
             throw new Error("Feed irrigations are only available for Fertigator devices.");
         }
         if (result.errorCode === 2002 || response.status === 403) {
-            throw new Error("Forbidden. Admin or SuperAdmin role required.");
+            throw new Error("Forbidden. You do not have permission to view feed irrigations.");
         }
         throw new Error(result.errorMessage || "Unable to retrieve feed irrigations");
     }
 
     return result.data;
+}
+
+export async function getAdminFeedIrrigations(
+    deviceId: number
+): Promise<FeedIrrigation[]> {
+    return getFeedIrrigations(deviceId);
 }
 
 export async function updateFeedIrrigation(

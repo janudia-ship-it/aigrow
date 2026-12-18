@@ -21,6 +21,7 @@ import type {
 
 interface FertigationCyclesViewProps {
     deviceId: number;
+    embedded?: boolean;
 }
 
 function toLocalDateInputValue(date: Date): string {
@@ -95,6 +96,7 @@ function getDayKey(isoDateTime: string): string {
 
 export default function FertigationCyclesView({
     deviceId,
+    embedded = false,
 }: FertigationCyclesViewProps) {
     const devicesBase = useDevicesBasePath();
     const baseDevicePath = `${devicesBase}/${deviceId}`;
@@ -173,23 +175,23 @@ export default function FertigationCyclesView({
     return (
         <div className="space-y-5">
             {/* Top Route Breadcrumb & Actions */}
-            <div className="flex items-center justify-between flex-wrap gap-2.5">
-                <DeviceBreadcrumb
-                    deviceId={deviceId}
-                    deviceName={device?.name}
-                    farmId={device?.assignment?.farmId}
-                    farmName={device?.assignment?.farmName}
-                    trail={[{ label: "History" }]}
-                />
-
-
-            </div>
+            {!embedded && (
+                <div className="flex items-center justify-between flex-wrap gap-2.5">
+                    <DeviceBreadcrumb
+                        deviceId={deviceId}
+                        deviceName={device?.name}
+                        farmId={device?.assignment?.farmId}
+                        farmName={device?.assignment?.farmName}
+                        trail={[{ label: "History" }]}
+                    />
+                </div>
+            )}
 
             {/* Topic & Filters */}
             <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--foreground)]">
-                        Fertigation Cycles
+                        {embedded ? "Fertigation History" : "Fertigation Cycles"}
                     </h1>
 
                     <div

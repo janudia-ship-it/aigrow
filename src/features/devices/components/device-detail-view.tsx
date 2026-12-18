@@ -82,10 +82,16 @@ import SetActuatorModeModal from "./set-actuator-mode-modal";
 import SetActuatorOverrideModal from "./set-actuator-override-modal";
 import { canUpdateDevice, canRenameSensor, canRenameActuator } from "@/features/farms/utils/permissions";
 import { useFarmMembers } from "@/features/farms/hooks/use-farm-members";
+import { useDeviceClimate } from "../hooks/use-device-climate";
+import ClimateNowCard from "./climate-now-card";
+import ClimateHistoryCard from "./climate-history-card";
+import LiveReadingsCard from "./live-readings-card";
+import FertigatorOverviewSummary from "./fertigator-overview-summary";
+import FertigationCyclesView from "./fertigation-cycles-view";
 import { useLiveDevice } from "../hooks/use-live-device";
 import type { DeviceLive } from "../types/live.types";
 import type { UserProfile } from "@/features/auth/types/auth.types";
-import type { DeviceDetails, AdminDeviceDetails, Sensor, Actuator, FertilizerTank, ServedArea, FeedIrrigation, FertigatorFeed, FertigatorFeedSummary, FertigationRecipe, FertigationSchedule } from "../types/device";
+import type { DeviceDetails, AdminDeviceDetails, ClimateOverview, Sensor, Actuator, FertilizerTank, ServedArea, FeedIrrigation, FertigatorFeed, FertigatorFeedSummary, FertigationRecipe, FertigationSchedule } from "../types/device";
 
 function formatFeedAreaTitle(area: ServedArea | null): string {
     if (!area) return "Area not set";
@@ -128,6 +134,18 @@ export default function DeviceDetailView({
     const devicesBase = useDevicesBasePath();
     const baseDevicePath = `${devicesBase}/${deviceId}`;
     const [user, setUser] = useState<UserProfile | null>(currentUser ?? null);
+    const [activeTab, setActiveTab] = useState<"overview" | "fertigation" | "sensors" | "actuators" | "history">("overview");
+    const [nowMs, setNowMs] = useState<number | null>(null);
+
+    useEffect(() => {
+        const update = () => setNowMs(Date.now());
+        const id = setTimeout(update, 0);
+        const interval = setInterval(update, 30_000);
+        return () => {
+            clearTimeout(id);
+            clearInterval(interval);
+        };
+    }, []);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -246,19 +264,79 @@ export default function DeviceDetailView({
                     };
                 }
             );
+
+            queryClient.setQueryData<ClimateOverview | null>(
+                queryKeys.devices.climate(deviceId),
+                (prev) => {
+                    if (!prev) return prev;
+                    const sensorValueMap = new Map<number, number | null>(
+                        payload.sensors.map((s) => [s.id, s.value])
+                    );
+
+                    const updatedMetrics = prev.metrics.map((metric) => {
+                        const updatedMetricSensors = metric.sensors.map((sensor) =>
+                            sensorValueMap.has(sensor.id)
+                                ? { ...sensor, value: sensorValueMap.get(sensor.id) ?? null }
+                                : sensor
+                        );
+
+                        const liveValues = updatedMetricSensors
+                            .map((s) => s.value)
+                            .filter((v): v is number => v !== null && v !== undefined && !isNaN(v));
+
+                        if (liveValues.length === 0) {
+                            return {
+                                ...metric,
+                                average: null,
+                                min: null,
+                                max: null,
+                                sensors: updatedMetricSensors,
+                            };
+                        }
+
+                        const sum = liveValues.reduce((acc, v) => acc + v, 0);
+                        const avg = Math.round((sum / liveValues.length) * 100) / 100;
+                        const min = Math.min(...liveValues);
+                        const max = Math.max(...liveValues);
+
+                        return {
+                            ...metric,
+                            average: avg,
+                            min,
+                            max,
+                            sensors: updatedMetricSensors,
+                        };
+                    });
+
+                    return {
+                        ...prev,
+                        device: {
+                            ...prev.device,
+                            status: payload.status,
+                            lastSeenAt: payload.lastSeenAt,
+                        },
+                        metrics: updatedMetrics,
+                    };
+                }
+            );
         },
         [queryClient, deviceId, isAuthorizedAdmin]
     );
 
     const handleLiveReload = useCallback(() => {
         void refetch();
-    }, [refetch]);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.devices.climate(deviceId) });
+    }, [refetch, queryClient, deviceId]);
 
     const handleDeviceRemoved = useCallback(() => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.devices.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.farms.all });
         queryClient.setQueryData<DeviceDetails | AdminDeviceDetails | null>(
             queryKeys.devices.detail(deviceId, isAuthorizedAdmin),
+            null
+        );
+        queryClient.setQueryData<ClimateOverview | null>(
+            queryKeys.devices.climate(deviceId),
             null
         );
         void refetch();
@@ -271,6 +349,12 @@ export default function DeviceDetailView({
         onDeviceRemoved: handleDeviceRemoved,
         onReconnected: handleLiveReload,
     });
+    const isClimateDevice = device?.deviceType?.toLowerCase() === "climate";
+    const {
+        climate,
+        loading: climateLoading,
+        error: climateError,
+    } = useDeviceClimate(deviceId, isClimateDevice);
     const isFertigator = device?.deviceType?.toLowerCase() === "fertigator";
     const {
         tanks: fertilizerTanks,
@@ -330,20 +414,6 @@ export default function DeviceDetailView({
                     farmId={device?.assignment?.farmId}
                     farmName={device?.assignment?.farmName}
                 />
-
-                {device && (
-                    <div className="flex items-center gap-2 flex-wrap shrink-0">
-                        {isFertigator && (
-                            <Link
-                                href={`${baseDevicePath}/history`}
-                                className="inline-flex h-9 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3.5 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity shrink-0"
-                            >
-                                History
-                            </Link>
-                        )}
-
-                    </div>
-                )}
             </div>
 
             {/* Loading State */}
@@ -403,35 +473,71 @@ export default function DeviceDetailView({
             {/* Device Content */}
             {device && (
                 <div className="space-y-5 sm:space-y-6">
-                    {/* Device Summary Card */}
-                    <div className="rounded-xl border border-[var(--card-border)] p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-                            <div className="min-w-0">
-                                <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] truncate">
-                                    {device.name}
-                                </h1>
-                                <p className="text-xs font-mono text-[var(--text-hint)] mt-0.5">
-                                    Device ID: #{device.id}
-                                </p>
+                    {/* Device Summary Header */}
+                    <div className="rounded-xl border border-[var(--card-border)] px-4 sm:px-5 pt-4 pb-0 bg-[var(--surface)] shadow-[var(--shadow-card)]">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] truncate">
+                                        {device.name}
+                                    </h1>
+                                    {statusInfo && (
+                                        <span
+                                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${statusInfo.className}`}
+                                        >
+                                            {statusInfo.label}
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-hint)]">
+                                    <span>
+                                        {device.deviceType === "Climate"
+                                            ? "Climate controller"
+                                            : device.deviceType}
+                                    </span>
+
+                                    {"macAddress" in device && device.macAddress && (
+                                        <span className="font-mono">{device.macAddress}</span>
+                                    )}
+
+                                    <span>
+                                        {device.lastSeenAt
+                                            ? (() => {
+                                                if (nowMs === null) return `Last seen ${new Date(device.lastSeenAt).toLocaleString()}`;
+                                                const ts = new Date(device.lastSeenAt).getTime();
+                                                if (isNaN(ts)) return `Last seen ${device.lastSeenAt}`;
+                                                const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+                                                if (diffSec < 45) return "Last seen just now";
+                                                if (diffSec < 60) return `Last seen ${diffSec}s ago`;
+                                                const diffMin = Math.floor(diffSec / 60);
+                                                if (diffMin < 60) return `Last seen ${diffMin}m ago`;
+                                                const diffHr = Math.floor(diffMin / 60);
+                                                if (diffHr < 24) return `Last seen ${diffHr}h ago`;
+                                                return `Last seen ${new Date(device.lastSeenAt).toLocaleString()}`;
+                                            })()
+                                            : "Never connected"}
+                                    </span>
+
+                                    {device.assignment?.farmName && (
+                                        <Link
+                                            href={
+                                                baseDevicePath.startsWith("/all-farms")
+                                                    ? `/all-farms/${device.assignment.farmId}`
+                                                    : `/farm/${device.assignment.farmId}`
+                                            }
+                                            className="text-[var(--text-heading)] hover:underline font-medium"
+                                        >
+                                            {device.assignment.farmName}
+                                            {device.assignment.zoneName && ` › ${device.assignment.zoneName}`}
+                                            {device.assignment.blockName && ` › ${device.assignment.blockName}`}
+                                        </Link>
+                                    )}
+                                </div>
                             </div>
 
-                            <div className="flex items-center gap-2 flex-wrap">
-                                {/* Status badge */}
-                                {statusInfo && (
-                                    <span
-                                        className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${statusInfo.className}`}
-                                    >
-                                        {statusInfo.label}
-                                    </span>
-                                )}
-
-                                {/* Device Type badge */}
-                                <span className="rounded-md px-2.5 py-1 text-xs font-medium bg-[var(--color-badge-role-bg)] text-[var(--color-badge-role-text)] dark:bg-[var(--color-badge-role-bg-dark)] dark:text-[var(--color-badge-role-text-dark)]">
-                                    {device.deviceType}
-                                </span>
-
-                                {/* More Options (Authorized Admin) */}
-                                {isAuthorizedAdmin && (
+                            {isAuthorizedAdmin && (
+                                <div className="flex items-center gap-2 shrink-0">
                                     <div className="relative" ref={cardMenuRef}>
                                         <button
                                             type="button"
@@ -464,7 +570,7 @@ export default function DeviceDetailView({
                                                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
                                                 >
                                                     <Pencil size={13} />
-                                                    <span>Update Device</span>
+                                                    <span>Edit Device</span>
                                                 </button>
                                                 <button
                                                     type="button"
@@ -491,54 +597,140 @@ export default function DeviceDetailView({
                                             </div>
                                         )}
                                     </div>
-                                )}
-
-
-                            </div>
+                                </div>
+                            )}
                         </div>
 
-                        {/* Assignment and Metadata Grid */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {/* Placement Location */}
-                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4">
-                                <p className="text-xs text-[var(--text-hint)] font-medium">Placement</p>
-                                <p className="text-sm font-semibold text-[var(--foreground)] mt-1">
-                                    {device.assignment.zoneName ? (
-                                        <>
-                                            Zone: {device.assignment.zoneName}
-                                            {device.assignment.blockName && (
-                                                <span className="text-[var(--text-hint)] font-normal">
-                                                    {" "}› Block: {device.assignment.blockName}
-                                                </span>
-                                            )}
-                                        </>
-                                    ) : (
-                                        "Placed directly on farm"
-                                    )}
-                                </p>
-                                <p className="text-xs text-[var(--text-hint)] mt-0.5">
-                                    Farm: {device.assignment.farmName}
-                                </p>
-                            </div>
+                        {/* Device Navigation Tabs (inside bottom of header card) */}
+                        <div
+                            role="tablist"
+                            aria-label="Device sections"
+                            className="mt-4 flex items-center gap-4 sm:gap-6 border-t border-[var(--border)] overflow-x-auto"
+                        >
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === "overview"}
+                                onClick={() => setActiveTab("overview")}
+                                className={`inline-flex items-center gap-1.5 py-2.5 text-sm border-b-2 -mb-px transition-colors whitespace-nowrap cursor-pointer ${
+                                    activeTab === "overview"
+                                        ? "border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] text-[var(--foreground)] font-semibold"
+                                        : "border-transparent text-[var(--text-hint)] hover:text-[var(--foreground)] font-medium"
+                                }`}
+                            >
+                                <span>Overview</span>
+                            </button>
 
-                            {/* Last Activity */}
-                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4">
-                                <p className="text-xs text-[var(--text-hint)] font-medium">Last Seen</p>
-                                <p className="text-sm font-mono font-semibold text-[var(--foreground)] mt-1">
-                                    {device.lastSeenAt
-                                        ? new Date(device.lastSeenAt).toLocaleString()
-                                        : "Never connected"}
-                                </p>
-                                <p className="text-xs text-[var(--text-hint)] mt-0.5">
-                                    {device.status === "Online"
-                                        ? "Actively sending heartbeats"
-                                        : "No recent messages received"}
-                                </p>
-                            </div>
+                            {isFertigator && (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeTab === "fertigation"}
+                                    onClick={() => setActiveTab("fertigation")}
+                                    className={`inline-flex items-center gap-1.5 py-2.5 text-sm border-b-2 -mb-px transition-colors whitespace-nowrap cursor-pointer ${
+                                        activeTab === "fertigation"
+                                            ? "border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] text-[var(--foreground)] font-semibold"
+                                            : "border-transparent text-[var(--text-hint)] hover:text-[var(--foreground)] font-medium"
+                                    }`}
+                                >
+                                    <span>Fertigation</span>
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === "sensors"}
+                                onClick={() => setActiveTab("sensors")}
+                                className={`inline-flex items-center gap-1.5 py-2.5 text-sm border-b-2 -mb-px transition-colors whitespace-nowrap cursor-pointer ${
+                                    activeTab === "sensors"
+                                        ? "border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] text-[var(--foreground)] font-semibold"
+                                        : "border-transparent text-[var(--text-hint)] hover:text-[var(--foreground)] font-medium"
+                                }`}
+                            >
+                                <span>Sensors</span>
+                                <span className="text-xs font-mono text-[var(--text-hint)]">
+                                    {device.sensors?.length ?? 0}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === "actuators"}
+                                onClick={() => setActiveTab("actuators")}
+                                className={`inline-flex items-center gap-1.5 py-2.5 text-sm border-b-2 -mb-px transition-colors whitespace-nowrap cursor-pointer ${
+                                    activeTab === "actuators"
+                                        ? "border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] text-[var(--foreground)] font-semibold"
+                                        : "border-transparent text-[var(--text-hint)] hover:text-[var(--foreground)] font-medium"
+                                }`}
+                            >
+                                <span>Actuators</span>
+                                <span className="text-xs font-mono text-[var(--text-hint)]">
+                                    {device.actuators?.length ?? 0}
+                                </span>
+                            </button>
+
+                            {isFertigator && (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeTab === "history"}
+                                    onClick={() => setActiveTab("history")}
+                                    className={`inline-flex items-center gap-1.5 py-2.5 text-sm border-b-2 -mb-px transition-colors whitespace-nowrap cursor-pointer ${
+                                        activeTab === "history"
+                                            ? "border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] text-[var(--foreground)] font-semibold"
+                                            : "border-transparent text-[var(--text-hint)] hover:text-[var(--foreground)] font-medium"
+                                    }`}
+                                >
+                                    <span>History</span>
+                                </button>
+                            )}
                         </div>
                     </div>
 
+                    {/* Climate Now & Climate History (Overview tab for Climate devices) */}
+                    {activeTab === "overview" && isClimateDevice && (
+                        <>
+                            <ClimateNowCard
+                                deviceId={deviceId}
+                                climate={climate}
+                                loading={climateLoading}
+                                error={climateError}
+                                isLiveConnected={liveConnectionState === "connected"}
+                            />
+                            <ClimateHistoryCard
+                                deviceId={deviceId}
+                                isClimateDevice={isClimateDevice}
+                            />
+                        </>
+                    )}
+
+                    {/* Live Readings Card & Fertigator Summary Cards (Overview tab for non-Climate devices) */}
+                    {activeTab === "overview" && !isClimateDevice && (
+                        <>
+                            <LiveReadingsCard
+                                deviceId={deviceId}
+                                sensors={device.sensors || []}
+                                lastSeenAt={device.lastSeenAt}
+                                getSensorType={getSensorType}
+                                isLiveConnected={liveConnectionState === "connected"}
+                            />
+                            {isFertigator && (
+                                <FertigatorOverviewSummary
+                                    feeds={feeds}
+                                    fertilizerTanks={fertilizerTanks}
+                                    processTanks={processTanks}
+                                    irrigations={feedIrrigations}
+                                    schedulesByFeed={schedulesByFeed}
+                                    onOpenFertigationTab={() => setActiveTab("fertigation")}
+                                />
+                            )}
+                        </>
+                    )}
+
                     {/* Sensors Section */}
+                    {activeTab === "sensors" && (
                     <section
                         aria-labelledby="sensors-heading"
                         className="rounded-xl border border-[var(--card-border)] p-4 sm:p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]"
@@ -547,7 +739,7 @@ export default function DeviceDetailView({
                             <div className="flex items-center gap-2.5">
                                 <h2
                                     id="sensors-heading"
-                                    className="text-base sm:text-lg font-semibold text-[var(--text-heading)]"
+                                    className="text-base sm:text-lg font-semibold text-[var(--foreground)]"
                                 >
                                     Sensors
                                 </h2>
@@ -588,142 +780,135 @@ export default function DeviceDetailView({
                                 )}
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-                                {device.sensors.map((sensor) => (
-                                    <SensorCard
-                                        key={sensor.id}
-                                        sensor={sensor}
-                                        deviceId={deviceId}
-                                        calibrationOn={calibrationStatusMap[sensor.id]}
-                                        sensorTypeInfo={getSensorType(sensor.sensorType)}
-                                        canManage={canManageSensors}
-                                        isAdmin={isAuthorizedAdmin}
-                                        onRename={(s) => setRenamingSensor(s)}
-                                        onUpdateSensor={(s) => setRenamingSensor(s)}
-                                        onUpdateArea={(s) => setAreaSensor(s)}
-                                        onUpdateCalibration={(s) => setCalibrationSensor(s)}
-                                        onDelete={(s) => setDeletingSensor(s)}
-                                    />
-                                ))}
+                            <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-hint)]">
+                                            <th className="py-2.5 px-4">Sensor</th>
+                                            <th className="py-2.5 px-4">Type</th>
+                                            <th className="py-2.5 px-4">Live Reading</th>
+                                            {isAuthorizedAdmin && <th className="py-2.5 px-4">Calibration</th>}
+                                            <th className="py-2.5 px-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[var(--border)] bg-[var(--surface)]">
+                                        {device.sensors.map((sensor) => (
+                                            <SensorCard
+                                                key={sensor.id}
+                                                sensor={sensor}
+                                                deviceId={deviceId}
+                                                calibrationOn={calibrationStatusMap[sensor.id]}
+                                                sensorTypeInfo={getSensorType(sensor.sensorType)}
+                                                canManage={canManageSensors}
+                                                isAdmin={isAuthorizedAdmin}
+                                                onRename={(s) => setRenamingSensor(s)}
+                                                onUpdateSensor={(s) => setRenamingSensor(s)}
+                                                onUpdateArea={(s) => setAreaSensor(s)}
+                                                onUpdateCalibration={(s) => setCalibrationSensor(s)}
+                                                onDelete={(s) => setDeletingSensor(s)}
+                                            />
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
                         )}
                     </section>
+                    )}
 
                     {/* Actuators Section */}
+                    {(activeTab === "actuators" || (activeTab === "overview" && !isClimateDevice && !isFertigator && device.deviceType !== "WeatherStation")) && (
                     <div className="rounded-xl border border-[var(--card-border)] p-5 bg-[var(--surface)] shadow-[var(--shadow-card)]">
-                        <div className="flex items-center justify-between  mb-4 flex-wrap gap-2">
-                            <div className="flex items-center gap-2.5">
-                                <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
-                                    Actuators
-                                </h2>
-                                {liveConnectionState === "connected" && (
-                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#00E5A3]">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-[#00E5A3] animate-pulse" />
-                                        Live
-                                    </span>
-                                )}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text-hint)]">
-                                    {device.actuators?.length ?? 0} {device.actuators?.length === 1 ? "actuator" : "actuators"}
-                                </span>
-                                {isAuthorizedAdmin && device.deviceType !== "WeatherStation" && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsAddActuatorOpen(true)}
-                                        className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
-                                    >
-                                        Add Actuator
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {!device.actuators || device.actuators.length === 0 ? (
-                            <div className="py-8 text-center">
-                                <p className="text-sm text-[var(--text-hint)]">
-                                    No actuators configured for this device.
-                                </p>
-                                {isAuthorizedAdmin && device.deviceType !== "WeatherStation" && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsAddActuatorOpen(true)}
-                                        className="mt-3 inline-flex items-center rounded-lg border border-dashed border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] px-4 py-2 text-xs font-medium text-[var(--text-heading)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
-                                    >
-                                        Add First Actuator
-                                    </button>
-                                )}
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {device.actuators.map((actuator) => (
-                                    <ActuatorCard
-                                        key={actuator.id}
-                                        actuator={actuator}
-                                        actuatorTypeInfo={getActuatorType(actuator.actuatorType)}
-                                        canManage={canManageActuators}
-                                        isAdmin={isAuthorizedAdmin}
-                                        deviceId={device.id}
-                                        sensors={device.sensors}
-                                        onRename={(a: Actuator) => setRenamingActuator(a)}
-                                        onUpdateActuator={(a: Actuator) => setUpdatingActuator(a)}
-                                        onUpdateArea={(a: Actuator) => setAreaActuator(a)}
-                                        onDelete={(a: Actuator) => setDeletingActuator(a)}
-                                        onModeChanged={() => refetch()}
-                                    />
-                                ))}
-                            </div>
-                        )}
-
-                        {/* Supported Actuator Types Reference (Any logged-in user can view) */}
-                        <div className="mt-5 pt-4 border-t border-gray-200/80 dark:border-gray-800/80">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                                    <Info size={13} className="text-[#004C4B] dark:text-[#00E5A3]" />
-                                    <span>Supported Actuator Types ({actuatorTypes.length})</span>
+                            <div className="flex items-center justify-between  mb-4 flex-wrap gap-2">
+                                <div className="flex items-center gap-2.5">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
+                                        Actuators
+                                    </h2>
+                                    {liveConnectionState === "connected" && (
+                                        <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#00E5A3]">
+                                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-[#00E5A3] animate-pulse" />
+                                            Live
+                                        </span>
+                                    )}
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAllActuatorTypes((prev) => !prev)}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-[#004C4B] dark:text-[#00E5A3] hover:underline cursor-pointer"
-                                >
-                                    <span>{showAllActuatorTypes ? "Hide Types" : "View Supported Actuator Types"}</span>
-                                    {showAllActuatorTypes ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text-hint)]">
+                                        {device.actuators?.length ?? 0} {device.actuators?.length === 1 ? "actuator" : "actuators"}
+                                    </span>
+                                    {isAuthorizedAdmin && device.deviceType !== "WeatherStation" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsAddActuatorOpen(true)}
+                                            className="inline-flex h-8 items-center rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] px-3 text-xs font-medium text-white dark:text-[#001A1A] hover:opacity-90 transition-opacity cursor-pointer"
+                                        >
+                                            Add Actuator
+                                        </button>
+                                    )}
+                                </div>
                             </div>
 
-                            {showAllActuatorTypes && (
-                                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 p-3 rounded-xl bg-[#EEF4F1]/60 dark:bg-[#142623]/60 border border-gray-200/80 dark:border-gray-800/80">
-                                    {actuatorTypes.map((at) => (
-                                        <div
-                                            key={at.actuatorType}
-                                            className="flex items-center justify-between p-2 rounded-lg bg-white/70 dark:bg-[#0D0D0D]/60 text-xs"
+                            {!device.actuators || device.actuators.length === 0 ? (
+                                <div className="py-8 text-center">
+                                    <p className="text-sm text-[var(--text-hint)]">
+                                        No actuators configured for this device.
+                                    </p>
+                                    {isAuthorizedAdmin && device.deviceType !== "WeatherStation" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsAddActuatorOpen(true)}
+                                            className="mt-3 inline-flex items-center rounded-lg border border-dashed border-[var(--color-primary)] dark:border-[var(--color-accent-mint)] px-4 py-2 text-xs font-medium text-[var(--text-heading)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
                                         >
-                                            <span className="font-medium text-gray-800 dark:text-gray-200">
-                                                {at.displayName}
-                                            </span>
-                                            <span className="text-gray-400 font-mono text-[11px]">
-                                                {at.actuatorType}
-                                            </span>
-                                        </div>
-                                    ))}
+                                            Add First Actuator
+                                        </button>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-hint)]">
+                                                <th className="py-2.5 px-4">Actuator</th>
+                                                <th className="py-2.5 px-4">State</th>
+                                                <th className="py-2.5 px-4">Control Mode</th>
+                                                <th className="py-2.5 px-4">Manual / Override</th>
+                                                <th className="py-2.5 px-4 text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[var(--border)] bg-[var(--surface)]">
+                                            {device.actuators.map((actuator) => (
+                                                <ActuatorCard
+                                                    key={actuator.id}
+                                                    actuator={actuator}
+                                                    actuatorTypeInfo={getActuatorType(actuator.actuatorType)}
+                                                    canManage={canManageActuators}
+                                                    isAdmin={isAuthorizedAdmin}
+                                                    deviceId={device.id}
+                                                    sensors={device.sensors}
+                                                    onRename={(a: Actuator) => setRenamingActuator(a)}
+                                                    onUpdateActuator={(a: Actuator) => setUpdatingActuator(a)}
+                                                    onUpdateArea={(a: Actuator) => setAreaActuator(a)}
+                                                    onDelete={(a: Actuator) => setDeletingActuator(a)}
+                                                    onModeChanged={() => refetch()}
+                                                />
+                                            ))}
+                                        </tbody>
+                                    </table>
                                 </div>
                             )}
-                        </div>
 
-                        {device.status !== "Online" && (
-                            <p className="text-xs text-gray-400 mt-4 italic">
-                                * Actuator states (1 = ON, 0 = OFF) are reported only while the device is Online.
-                            </p>
-                        )}
-                    </div>
+                            {device.status !== "Online" && (
+                                <p className="text-xs text-gray-400 mt-4 italic">
+                                    * Actuator states (1 = ON, 0 = OFF) are reported only while the device is Online.
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {/* Fertilizer Tanks Card (Fertigator Devices Only) */}
-                    {isFertigator && (
+                    {activeTab === "fertigation" && isFertigator && (
                         <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-4 ">
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                                         Fertilizer Tanks
                                     </h2>
                                     <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
@@ -895,11 +1080,11 @@ export default function DeviceDetailView({
                     )}
 
                     {/* Process Tanks Card (Fertigator Devices Only) */}
-                    {isFertigator && (
+                    {activeTab === "fertigation" && isFertigator && (
                         <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
                             <div className="flex flex-wrap items-center justify-between gap-2  mb-4">
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                                         Process Tanks
                                     </h2>
                                     <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
@@ -1054,11 +1239,11 @@ export default function DeviceDetailView({
                     )}
 
                     {/* Feeds Card (Fertigator Devices Only) */}
-                    {isFertigator && (
+                    {activeTab === "fertigation" && isFertigator && (
                         <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                                         Feeds
                                     </h2>
                                     <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
@@ -1621,11 +1806,11 @@ export default function DeviceDetailView({
                     )}
 
                     {/* Recipes Card (Fertigator Devices Only) */}
-                    {isFertigator && (
+                    {activeTab === "fertigation" && isFertigator && (
                         <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-5 shadow-[var(--shadow-card)]">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--text-heading)]">
+                                    <h2 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                                         Recipes
                                     </h2>
                                     <span className="rounded-md bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--text-hint)]">
@@ -1815,6 +2000,13 @@ export default function DeviceDetailView({
                                     })}
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {/* History Tab (Fertigator Devices Only) */}
+                    {activeTab === "history" && isFertigator && (
+                        <div className="rounded-xl bg-[var(--surface)] border border-[var(--card-border)] p-4 sm:p-5 shadow-[var(--shadow-card)]">
+                            <FertigationCyclesView deviceId={deviceId} embedded />
                         </div>
                     )}
                 </div>

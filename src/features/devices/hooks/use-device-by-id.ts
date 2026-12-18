@@ -12,11 +12,11 @@ export function useDeviceById(
     const isValidId = deviceId !== null && !isNaN(deviceId) && deviceId > 0;
 
     const {
-        data: device = null as DeviceDetails | AdminDeviceDetails | null,
+        data: device = null,
         isLoading: loading,
         error,
         refetch,
-    } = useQuery({
+    } = useQuery<DeviceDetails | AdminDeviceDetails | null>({
         queryKey: queryKeys.devices.detail(deviceId, isAdmin),
         queryFn: () =>
             isAdmin

@@ -181,51 +181,57 @@ export default function SensorCard({
             : "—";
 
     return (
-        <article className="group relative flex flex-col justify-between rounded-xl border border-[var(--card-border)] bg-[var(--surface-muted)] p-4 transition-colors hover:border-[var(--color-primary)] dark:hover:border-[var(--color-accent-mint)]">
-            {/* Header: Name + Actions */}
-            <div className="flex items-start justify-between gap-2">
+        <tr className="group hover:bg-[var(--surface-muted)]/60 transition-colors">
+            {/* Sensor Name */}
+            <td className="py-3 px-4">
                 <Link
                     href={sensorHref}
-                    className="min-w-0 flex-1 inline-flex items-center gap-1 text-sm font-semibold text-[var(--foreground)] hover:text-[var(--text-heading)] focus-visible:outline-none focus-visible:underline"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)] hover:text-[var(--text-heading)] focus-visible:outline-none focus-visible:underline"
                 >
-                    <h3 className="truncate">{sensor.name}</h3>
+                    <span className="truncate">{sensor.name}</span>
                     <ChevronRight
                         size={14}
                         className="shrink-0 text-[var(--text-hint)] group-hover:text-[var(--text-heading)]"
                         aria-hidden="true"
                     />
                 </Link>
-                <div className="shrink-0 -mt-1 -mr-1">
-                    {actionControl}
-                </div>
-            </div>
+            </td>
 
-            {/* Primary Focal Point: Live Reading */}
-            <Link
-                href={sensorHref}
-                className="my-3 block focus-visible:outline-none focus-visible:underline"
-            >
-                <p className="text-2xl font-mono font-semibold tracking-tight text-[var(--foreground)] group-hover:text-[var(--text-heading)] transition-colors tabular-nums">
+            {/* Type */}
+            <td className="py-3 px-4 text-xs text-[var(--text-hint)] whitespace-nowrap">
+                {displayName}
+            </td>
+
+            {/* Live Reading */}
+            <td className="py-3 px-4 whitespace-nowrap">
+                <Link
+                    href={sensorHref}
+                    className="font-mono text-sm font-semibold text-[var(--foreground)] hover:text-[var(--text-heading)] transition-colors tabular-nums"
+                >
                     {readingText}
-                </p>
-            </Link>
+                </Link>
+            </td>
 
-            {/* Footer Metadata: Type + Calibration */}
-            <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs text-[var(--text-hint)] truncate">
-                    {displayName}
-                </span>
-                {isAdmin && (
+            {/* Calibration */}
+            {isAdmin && (
+                <td className="py-3 px-4 whitespace-nowrap">
                     <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wide ${hasCalibration
                                 ? "bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]"
-                                : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text-hint)]"
+                                : "bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-hint)]"
                             }`}
                     >
-                        Cal: {hasCalibration ? "On" : "Off"}
+                        {hasCalibration ? "On" : "Off"}
                     </span>
-                )}
-            </div>
-        </article>
+                </td>
+            )}
+
+            {/* Actions */}
+            <td className="py-3 px-4 text-right whitespace-nowrap">
+                <div className="inline-flex items-center justify-end">
+                    {actionControl ?? <span className="text-xs text-[var(--text-hint)]">—</span>}
+                </div>
+            </td>
+        </tr>
     );
 }

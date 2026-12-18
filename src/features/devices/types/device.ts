@@ -174,9 +174,28 @@ export interface SensorTypesApiResponse {
 
 export type ActuatorControlMode = "Off" | "On" | "Auto" | "Schedule";
 
+export interface ActuatorUserRef {
+    id: number;
+    name: string;
+}
+
+export interface ActuatorRuleSummary {
+    id: number;
+    name: string;
+    targetState: boolean;
+}
+
+export interface ActuatorNextSchedule {
+    id: number;
+    name: string;
+    runAt: string;
+    durationSeconds: number;
+}
+
 export interface ActuatorOverride {
     state: boolean;
     expiresAt: string | null;
+    setBy?: ActuatorUserRef | null;
 }
 
 export interface Actuator {
@@ -186,8 +205,13 @@ export interface Actuator {
     isRemoteEnabled: boolean;
     controlMode: ActuatorControlMode | string;
     override: ActuatorOverride | null;
+    modeChangedAt?: string | null;
+    modeChangedBy?: ActuatorUserRef | null;
+    rules?: ActuatorRuleSummary[];
+    nextSchedule?: ActuatorNextSchedule | null;
     value: number | null;
     channelIndex?: number;
+    areas?: ServedArea[];
 }
 
 export interface DeviceDetails {
@@ -210,6 +234,64 @@ export interface DeviceDetailsApiResponse {
     success: boolean;
     message: string | null;
     data: DeviceDetails | null;
+}
+
+export interface ClimateDevice {
+    id: number;
+    name: string;
+    status: "Online" | "Offline" | "NeverConnected" | string;
+    lastSeenAt: string | null;
+}
+
+export interface ClimateMetric {
+    sensorType: "AmbientTemperature" | "RelativeHumidity" | "Co2" | "LightIntensity" | string;
+    displayName: string;
+    unit: string | null;
+    average: number | null;
+    min: number | null;
+    max: number | null;
+    sensors: Sensor[];
+}
+
+export interface ClimateOverview {
+    device: ClimateDevice;
+    metrics: ClimateMetric[];
+    actuators: Actuator[];
+}
+
+export interface ClimateOverviewApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: ClimateOverview | null;
+}
+
+export interface ClimateReadingsSensor {
+    id: number;
+    name: string;
+    areas: ServedArea[];
+}
+
+export interface ClimateReadingsMetric {
+    sensorType: "AmbientTemperature" | "RelativeHumidity" | "Co2" | "LightIntensity" | string;
+    displayName: string;
+    unit: string | null;
+    average: SensorReadingPoint[];
+    sensors: ClimateReadingsSensor[];
+}
+
+export interface ClimateReadings {
+    resolution: string;
+    metrics: ClimateReadingsMetric[];
+}
+
+export interface ClimateReadingsApiResponse {
+    errorCode: number;
+    errorMessage: string | null;
+    success: boolean;
+    message: string | null;
+    data: ClimateReadings | null;
 }
 
 export interface SensorReadingPoint {

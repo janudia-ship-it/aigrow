@@ -21,9 +21,9 @@ export type ChangePasswordFormData = z.infer<typeof changePasswordSchema>;
 export const profileDetailsSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required"),
   lastName: z.string().trim().min(1, "Last name is required"),
-  userName: z.string().trim().min(1, "Username is required"),
-  email: z.string().trim().email("Enter a valid email address"),
-  countryCode: z.string().min(1, "Country code is required"),
+  userName: z.string().trim().optional(),
+  email: z.string().trim().optional(),
+  countryCode: z.string().optional(),
   country: z.string().optional().nullable(),
   phoneNumber: z.string().optional().nullable(),
   address: z.string().optional().nullable(),

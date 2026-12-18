@@ -16,6 +16,17 @@ export async function PUT(request: NextRequest) {
     const cookieStore = await cookies();
     const { accessToken } = await getAuthSession();
 
+    if (!accessToken) {
+      return NextResponse.json(
+        {
+          success: false,
+          errorCode: 401,
+          errorMessage: "Unauthorized. Please log in.",
+        },
+        { status: 401 }
+      );
+    }
+
     const existingUserStr = cookieStore.get(USER_PROFILE_COOKIE)?.value;
     let existingUser: Record<string, any> | null = null;
     if (existingUserStr) {
@@ -42,10 +53,10 @@ export async function PUT(request: NextRequest) {
         lastName: getStr("lastName") ?? existingUser?.lastName ?? "",
         userName: getStr("userName") ?? existingUser?.userName ?? "",
         email: getStr("email") ?? existingUser?.email ?? "",
-        countryCode: getStr("countryCode") ?? existingUser?.countryCode ?? "+94",
-        country: getStr("country") ?? existingUser?.country ?? null,
-        phoneNumber: getStr("phoneNumber") ?? existingUser?.phoneNumber ?? null,
-        address: getStr("address") ?? existingUser?.address ?? null,
+        countryCode: getStr("countryCode") ?? "+94",
+        country: getStr("country") ?? null,
+        phoneNumber: getStr("phoneNumber") ?? null,
+        address: getStr("address") ?? null,
         removeProfilePicture: formData.get("removeProfilePicture") === "true",
       };
 
@@ -104,12 +115,19 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          errorCode:
+            backendError instanceof ApiError ? backendError.errorCode : undefined,
           errorMessage:
             backendError instanceof Error
               ? backendError.message
               : "Failed to update profile on backend.",
         },
-        { status: 400 }
+        {
+          status:
+            backendError instanceof ApiError && backendError.status
+              ? backendError.status
+              : 400,
+        }
       );
     }
 

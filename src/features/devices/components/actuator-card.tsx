@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
     MoreVertical,
@@ -17,6 +18,10 @@ import { setActuatorMode, setActuatorOverride, deleteActuatorOverride, getActuat
 import { evaluateEnabledActuatorRules } from "../utils/rule-evaluator";
 import ActuatorRulesModal from "./actuator-rules-modal";
 import ActuatorSchedulesModal from "./actuator-schedules-modal";
+
+function computeExpiresAtIso(minutes: number): string {
+    return new Date(Date.now() + minutes * 60 * 1000).toISOString();
+}
 
 interface ActuatorCardProps {
     actuator: Actuator;
@@ -55,7 +60,16 @@ export default function ActuatorCard({
     const [isSchedulesOpen, setIsSchedulesOpen] = useState(false);
     const [modeError, setModeError] = useState<string | null>(null);
     const [localMode, setLocalMode] = useState<string>(actuator.controlMode);
-    const [localValue, setLocalValue] = useState<number | null>(actuator.value);
+    const [optimisticValue, setOptimisticValue] = useState<{
+        base: number | null;
+        value: number | null;
+    } | null>(null);
+    const localValue =
+        optimisticValue && optimisticValue.base === actuator.value
+            ? optimisticValue.value
+            : actuator.value;
+    const setLocalValue = (val: number | null) =>
+        setOptimisticValue({ base: actuator.value, value: val });
     const menuRef = useRef<HTMLDivElement>(null);
     const overrideRef = useRef<HTMLDivElement>(null);
     const pendingModeRef = useRef<string | null>(null);
@@ -77,12 +91,31 @@ export default function ActuatorCard({
     // The currently APPLIED override state (null = no active override).
     // Maintained separately so Current State can reflect it immediately,
     // independently of server round-trips.
-    const [appliedOverrideState, setAppliedOverrideState] = useState<boolean | null>(
-        actuator.override?.state ?? null
-    );
+    const serverOverrideState = actuator.override?.state ?? null;
+    const [optimisticOverride, setOptimisticOverride] = useState<{
+        base: boolean | null;
+        value: boolean | null;
+    } | null>(null);
+    const appliedOverrideState =
+        optimisticOverride && optimisticOverride.base === serverOverrideState
+            ? optimisticOverride.value
+            : serverOverrideState;
+    const setAppliedOverrideState = (val: boolean | null) =>
+        setOptimisticOverride({ base: serverOverrideState, value: val });
 
     // The currently APPLIED rule target state when creating/editing a rule
     const [appliedRuleState, setAppliedRuleState] = useState<boolean | null>(null);
+    const [nowMs, setNowMs] = useState<number | null>(null);
+
+    useEffect(() => {
+        const update = () => setNowMs(Date.now());
+        const id = setTimeout(update, 0);
+        const interval = setInterval(update, 30_000);
+        return () => {
+            clearTimeout(id);
+            clearInterval(interval);
+        };
+    }, []);
 
     const DURATION_PRESETS = [
         { label: "Until Cleared", minutes: null },
@@ -104,28 +137,20 @@ export default function ActuatorCard({
         } else {
             setLocalMode(actuator.controlMode);
         }
-
-        // When a rule was applied and server confirms it, clear the applied rule state
-        if (appliedRuleState !== null) {
-            if (actuator.value === (appliedRuleState ? 1 : 0)) {
-                setAppliedRuleState(null);
-            }
-        }
-        // Always update localValue from server — it reflects the actual device state.
-        // NOTE: We do NOT update lastManualMode here — that must only change when
-        // the user explicitly clicks Manual On / Manual Off.
-        setLocalValue(actuator.value);
-        setAppliedOverrideState(actuator.override?.state ?? null);
-    }, [actuator.controlMode, actuator.value, actuator.override, appliedRuleState]);
+    }, [actuator.controlMode]);
 
     const normalizedMode = localMode?.toLowerCase() ?? "off";
     const isManualMode = normalizedMode === "on" || normalizedMode === "off";
     const isManualOn = normalizedMode === "on";
     const hasActiveOverride = appliedOverrideState !== null;
+    const effectiveAppliedRuleState =
+        appliedRuleState !== null && actuator.value === (appliedRuleState ? 1 : 0)
+            ? null
+            : appliedRuleState;
 
     // Priority: active rule target state > active override > manual mode > raw sensor value (Auto/Schedule)
-    const isOn = appliedRuleState !== null
-        ? appliedRuleState              // rule created/edited — immediately updates current state
+    const isOn = effectiveAppliedRuleState !== null
+        ? effectiveAppliedRuleState     // rule created/edited — immediately updates current state
         : hasActiveOverride
             ? appliedOverrideState      // override is active — it wins
             : isManualMode
@@ -170,7 +195,7 @@ export default function ActuatorCard({
         setAppliedRuleState(null);
         try {
             const expiresAt = overrideDuration !== null
-                ? new Date(Date.now() + overrideDuration * 60 * 1000).toISOString()
+                ? computeExpiresAtIso(overrideDuration)
                 : null;
             await setActuatorOverride(actuator.id, { state: overrideState, expiresAt });
             refreshAfterModeChange();
@@ -302,29 +327,32 @@ export default function ActuatorCard({
     }, [menuOpen, overrideOpen]);
 
     return (
-        <article className="flex flex-col justify-between rounded-xl border border-[var(--card-border)] bg-[var(--surface-muted)] p-4 transition-colors hover:border-[var(--color-primary)] dark:hover:border-[var(--color-accent-mint)] space-y-3.5 relative">
-            {/* Header: Name, Type, State Badge, and Action Menu */}
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-semibold text-[var(--foreground)] truncate">
-                            {actuator.name}
-                        </h3>
-                        <span className="rounded-md px-2 py-0.5 text-[11px] font-medium bg-[var(--color-badge-role-bg)] text-[var(--color-badge-role-text)] dark:bg-[var(--color-badge-role-bg-dark)] dark:text-[var(--color-badge-role-text-dark)]">
-                            {displayName}
-                        </span>
+        <>
+            <tr className="hover:bg-[var(--surface-muted)]/60 transition-colors align-middle">
+                {/* Actuator Name, Type & Metadata */}
+                <td className="py-3.5 px-4">
+                    <div className="min-w-[160px]">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-semibold text-[var(--foreground)]">
+                                {actuator.name}
+                            </span>
+                            <span className="rounded-md px-2 py-0.5 text-[11px] font-medium bg-[var(--color-badge-role-bg)] text-[var(--color-badge-role-text)] dark:bg-[var(--color-badge-role-bg-dark)] dark:text-[var(--color-badge-role-text-dark)]">
+                                {displayName}
+                            </span>
+                        </div>
+                        <p className="text-[11px] font-mono text-[var(--text-hint)] mt-0.5">
+                            ID #{actuator.id} · Remote {actuator.isRemoteEnabled ? "On" : "Off"}
+                        </p>
                     </div>
-                    <p className="text-[11px] font-mono text-[var(--text-hint)] mt-0.5">
-                        ID #{actuator.id} · Remote {actuator.isRemoteEnabled ? "On" : "Off"}
-                    </p>
-                </div>
+                </td>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                    {localValue !== null || appliedRuleState !== null || hasActiveOverride ? (
+                {/* Live State */}
+                <td className="py-3.5 px-4 whitespace-nowrap">
+                    {localValue !== null || effectiveAppliedRuleState !== null || hasActiveOverride ? (
                         <span
                             className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-mono font-medium ${isOn
                                 ? "bg-[var(--color-badge-active-bg)] text-[var(--color-badge-active-text)] dark:bg-[var(--color-badge-active-bg-dark)] dark:text-[var(--color-badge-active-text-dark)]"
-                                : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text-hint)]"
+                                : "bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-hint)]"
                                 }`}
                         >
                             {isOn ? "ON" : "OFF"}
@@ -332,395 +360,422 @@ export default function ActuatorCard({
                     ) : (
                         <span className="text-xs text-[var(--text-hint)]">—</span>
                     )}
+                </td>
 
-                    {/* Vertical Dots Button */}
-                    {showMenu && (
-                        <div className="relative" ref={menuRef}>
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setOverrideOpen(false);
-                                    setMenuOpen((prev) => !prev);
-                                }}
-                                aria-label={`Options for ${actuator.name}`}
-                                aria-expanded={menuOpen}
-                                aria-haspopup="menu"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-hint)] hover:text-[var(--foreground)] hover:bg-[var(--surface)] cursor-pointer transition-colors"
-                            >
-                                <MoreVertical size={15} />
-                            </button>
-
-                            {menuOpen && (
+                {/* Control Mode */}
+                <td className="py-3.5 px-4">
+                    <div className="space-y-1">
+                        {canManage ? (
+                            <div className="flex items-center gap-2">
                                 <div
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="absolute right-0 top-full mt-1 w-52 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30"
+                                    className="inline-grid grid-cols-3 gap-1 rounded-lg bg-[var(--surface-muted)] p-1 border border-[var(--border)]"
+                                    title={
+                                        !actuator.isRemoteEnabled
+                                            ? "Remote control is disabled"
+                                            : "Select control mode"
+                                    }
                                 >
-                                    {/* Auto Rules Option in Menu */}
-                                    {/* <button
-                                        type="button"
-                                        onClick={() => {
-                                            setMenuOpen(false);
-                                            setIsRulesOpen(true);
-                                        }}
-                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
-                                    >
-                                        <Sliders size={12} />
-                                        <span>Auto Rules</span>
-                                    </button> */}
-
-                                    {/* Schedules Option in Menu */}
-                                    {/* <button
-                                        type="button"
-                                        onClick={() => {
-                                            setMenuOpen(false);
-                                            setIsSchedulesOpen(true);
-                                        }}
-                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
-                                    >
-                                        <Calendar size={12} />
-                                        <span>Schedules</span>
-                                    </button> */}
-                                    {isAdmin && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                onUpdateActuator?.(actuator);
-                                            }}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
-                                        >
-                                            <Settings2 size={12} />
-                                            <span>Update Actuator</span>
-                                        </button>
-                                    )}
-
-                                    {/* Clear Override if active */}
-                                    {hasActiveOverride && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                handleClearOverride();
-                                            }}
-                                            disabled={clearingOverride}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition text-left cursor-pointer disabled:opacity-50"
-                                        >
-                                            <RotateCcw size={12} />
-                                            <span>Clear Override</span>
-                                        </button>
-                                    )}
-
-                                    {/* Rename Actuator (accessible by Admin, SuperAdmin, or Device Manager) */}
                                     <button
                                         type="button"
+                                        disabled={!actuator.isRemoteEnabled}
+                                        onClick={() => {
+                                            if (!changingMode && !isManualMode) {
+                                                handleQuickModeChange(lastManualMode);
+                                            }
+                                        }}
+                                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isManualMode
+                                            ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
+                                            : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                            }`}
+                                    >
+                                        Manual
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={!actuator.isRemoteEnabled}
+                                        onClick={() => !changingMode && handleQuickModeChange("Auto")}
+                                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${normalizedMode === "auto"
+                                            ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
+                                            : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                            }`}
+                                    >
+                                        Auto
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={!actuator.isRemoteEnabled}
+                                        onClick={() => !changingMode && handleQuickModeChange("Schedule")}
+                                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${normalizedMode === "schedule"
+                                            ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
+                                            : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                            }`}
+                                    >
+                                        Schedule
+                                    </button>
+                                </div>
+                                {changingMode && (
+                                    <Loader2
+                                        size={14}
+                                        className="animate-spin text-[var(--text-heading)] shrink-0"
+                                    />
+                                )}
+                            </div>
+                        ) : (
+                            <span className="inline-block text-xs font-medium text-[var(--foreground)]">
+                                {isManualMode ? `Manual (${localMode})` : localMode}
+                            </span>
+                        )}
+                        {(() => {
+                            const formatRelative = (dtStr: string): string => {
+                                if (nowMs === null) return new Date(dtStr).toLocaleString();
+                                const ts = new Date(dtStr).getTime();
+                                if (isNaN(ts)) return dtStr;
+                                const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+                                if (diffSec < 45) return "just now";
+                                if (diffSec < 60) return `${diffSec} seconds ago`;
+                                const diffMin = Math.floor(diffSec / 60);
+                                if (diffMin === 1) return "1 minute ago";
+                                if (diffMin < 60) return `${diffMin} minutes ago`;
+                                const diffHr = Math.floor(diffMin / 60);
+                                if (diffHr === 1) return "1 hour ago";
+                                if (diffHr < 24) return `${diffHr} hours ago`;
+                                return new Date(dtStr).toLocaleString();
+                            };
+
+                            let statusText: string | null = null;
+                            if (normalizedMode === "schedule" && actuator.nextSchedule) {
+                                const ns = actuator.nextSchedule;
+                                const runDate = new Date(ns.runAt);
+                                const isToday = !isNaN(runDate.getTime()) && runDate.toDateString() === new Date().toDateString();
+                                const timePart = !isNaN(runDate.getTime())
+                                    ? runDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })
+                                    : ns.runAt;
+                                const datePrefix = isToday
+                                    ? `Today ${timePart}`
+                                    : !isNaN(runDate.getTime())
+                                        ? `${runDate.toLocaleDateString([], { month: "short", day: "numeric" })} ${timePart}`
+                                        : ns.runAt;
+                                const durMin = Math.max(1, Math.round(ns.durationSeconds / 60));
+                                statusText = `Next: ${datePrefix} · ${durMin} min · ${ns.name}`;
+                            } else if (actuator.modeChangedBy?.name) {
+                                statusText = `Set by ${actuator.modeChangedBy.name}${
+                                    actuator.modeChangedAt ? ` · ${formatRelative(actuator.modeChangedAt)}` : ""
+                                }`;
+                            } else if (actuator.modeChangedAt) {
+                                statusText = `Updated ${formatRelative(actuator.modeChangedAt)}`;
+                            }
+
+                            if (!statusText) return null;
+                            return (
+                                <p className="text-[11px] text-[var(--text-hint)]">
+                                    {statusText}
+                                </p>
+                            );
+                        })()}
+                        {modeError && (
+                            <p className="text-xs text-red-600 dark:text-red-400">{modeError}</p>
+                        )}
+                    </div>
+                </td>
+
+                {/* Manual On/Off & Override */}
+                <td className="py-3.5 px-4 whitespace-nowrap">
+                    {canManage && isManualMode ? (
+                        <div className="inline-flex items-center gap-2">
+                            <div className="inline-flex items-center rounded-lg bg-[var(--surface-muted)] p-0.5 border border-[var(--border)]">
+                                <button
+                                    type="button"
+                                    disabled={!actuator.isRemoteEnabled}
+                                    onClick={() => !changingMode && handleQuickModeChange("Off")}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${!isManualOn
+                                        ? "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
+                                        : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                        }`}
+                                >
+                                    Off
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!actuator.isRemoteEnabled}
+                                    onClick={() => !changingMode && handleQuickModeChange("On")}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isManualOn
+                                        ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
+                                        : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                        }`}
+                                >
+                                    On
+                                </button>
+                            </div>
+
+                            {actuator.isRemoteEnabled && (
+                                <div className="relative" ref={overrideRef}>
+                                    <button
+                                        type="button"
+                                        aria-expanded={overrideOpen}
+                                        aria-haspopup="dialog"
                                         onClick={() => {
                                             setMenuOpen(false);
-                                            onRename(actuator);
+                                            setOverrideOpen((prev) => !prev);
                                         }}
-                                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                        className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer ${hasActiveOverride
+                                            ? "border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
+                                            : "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                                            }`}
                                     >
-                                        <Tag size={12} />
-                                        <span>Rename Actuator</span>
+                                        <span>
+                                            {hasActiveOverride
+                                                ? `Override: ${appliedOverrideState ? "ON" : "OFF"}`
+                                                : "Override"}
+                                        </span>
+                                        <ChevronDown
+                                            size={13}
+                                            className={`transition-transform duration-150 ${overrideOpen ? "rotate-180" : ""}`}
+                                        />
                                     </button>
 
-                                    {isAdmin && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMenuOpen(false);
-                                                onUpdateArea?.(actuator);
-                                            }}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                    {overrideOpen && (
+                                        <div
+                                            role="dialog"
+                                            aria-label="Manual override settings"
+                                            className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-60 max-w-[calc(100vw-2.5rem)] rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-3.5 shadow-lg z-30 space-y-3 whitespace-normal text-left"
                                         >
-                                            <MapPin size={12} />
-                                            <span>Update Actuator Areas</span>
-                                        </button>
-                                    )}
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-xs font-semibold text-[var(--foreground)]">
+                                                    Manual Override
+                                                </span>
+                                                <div className="inline-flex items-center rounded-md bg-[var(--surface-muted)] border border-[var(--border)] p-0.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOverrideState(false)}
+                                                        className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${!overrideState
+                                                            ? "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
+                                                            : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                                            }`}
+                                                    >
+                                                        Off
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOverrideState(true)}
+                                                        className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${overrideState
+                                                            ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
+                                                            : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
+                                                            }`}
+                                                    >
+                                                        On
+                                                    </button>
+                                                </div>
+                                            </div>
 
-                                    {isAdmin && (
-                                        <>
-                                            <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setMenuOpen(false);
-                                                    onDelete?.(actuator);
-                                                }}
-                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
-                                            >
-                                                <Trash2 size={12} />
-                                                <span>Delete Actuator</span>
-                                            </button>
-                                        </>
+                                            <div>
+                                                <label
+                                                    htmlFor={`override-duration-${actuator.id}`}
+                                                    className="block text-[11px] font-medium text-[var(--text-hint)] mb-1"
+                                                >
+                                                    Duration
+                                                </label>
+                                                <select
+                                                    id={`override-duration-${actuator.id}`}
+                                                    value={overrideDuration === null ? "" : String(overrideDuration)}
+                                                    onChange={(e) =>
+                                                        setOverrideDuration(e.target.value === "" ? null : Number(e.target.value))
+                                                    }
+                                                    className="w-full h-9 rounded-lg border border-[var(--input-border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none cursor-pointer"
+                                                >
+                                                    {DURATION_PRESETS.map((p) => (
+                                                        <option key={p.label} value={p.minutes === null ? "" : String(p.minutes)}>
+                                                            {p.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        await handleApplyOverride();
+                                                        setOverrideOpen(false);
+                                                    }}
+                                                    disabled={settingOverride || clearingOverride}
+                                                    className="flex-1 h-8 rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A] text-xs font-medium hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+                                                >
+                                                    {settingOverride ? "Applying…" : "Apply"}
+                                                </button>
+                                                {hasActiveOverride && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            await handleClearOverride();
+                                                            setOverrideOpen(false);
+                                                        }}
+                                                        disabled={clearingOverride || settingOverride}
+                                                        className="h-8 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors disabled:opacity-50 cursor-pointer"
+                                                    >
+                                                        {clearingOverride ? "…" : "Clear"}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
                                     )}
                                 </div>
                             )}
                         </div>
+                    ) : (
+                        <span className="text-xs text-[var(--text-hint)]">—</span>
                     )}
-                </div>
-            </div>
+                </td>
 
-            {/* Control Mode + Manual On/Off + Override Dropdown */}
-            <div className="space-y-2.5">
-                {canManage ? (
-                    <div className="flex items-center gap-2">
-                        <div
-                            className="flex-1 grid grid-cols-3 gap-1 rounded-lg bg-[var(--surface)] p-1 border border-[var(--border)]"
-                            title={
-                                !actuator.isRemoteEnabled
-                                    ? "Remote control is disabled"
-                                    : "Select control mode"
-                            }
+                {/* Actions: Rules, Schedule, History & Menu */}
+                <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => setIsRulesOpen(true)}
+                            className="inline-flex h-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+                            title="Configure Auto Rules"
                         >
-                            <button
-                                type="button"
-                                disabled={!actuator.isRemoteEnabled}
-                                onClick={() => {
-                                    if (!changingMode && !isManualMode) {
-                                        handleQuickModeChange(lastManualMode);
-                                    }
-                                }}
-                                className={`rounded-md py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isManualMode
-                                    ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
-                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                    }`}
-                            >
-                                Manual
-                            </button>
-                            <button
-                                type="button"
-                                disabled={!actuator.isRemoteEnabled}
-                                onClick={() => !changingMode && handleQuickModeChange("Auto")}
-                                className={`rounded-md py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${normalizedMode === "auto"
-                                    ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
-                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                    }`}
-                            >
-                                Auto
-                            </button>
-                            <button
-                                type="button"
-                                disabled={!actuator.isRemoteEnabled}
-                                onClick={() => !changingMode && handleQuickModeChange("Schedule")}
-                                className={`rounded-md py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${normalizedMode === "schedule"
-                                    ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
-                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                    }`}
-                            >
-                                Schedule
-                            </button>
-                        </div>
-                        {changingMode && (
-                            <Loader2
-                                size={14}
-                                className="animate-spin text-[var(--text-heading)] shrink-0"
-                            />
-                        )}
-                    </div>
-                ) : (
-                    <span className="inline-block text-xs font-medium text-[var(--foreground)]">
-                        {isManualMode ? `Manual (${localMode})` : localMode}
-                    </span>
-                )}
+                            Rules
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsSchedulesOpen(true)}
+                            className="inline-flex h-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+                            title="Configure Actuator Schedules"
+                        >
+                            Schedule
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleGoToHistory}
+                            className="inline-flex h-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+                            title="View Actuator History"
+                        >
+                            History
+                        </button>
 
-                {/* Manual On/Off + Override Dropdown Row (shown when Manual mode is active) */}
-                {canManage && isManualMode && (
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                        {/* Manual On/Off Toggle */}
-                        <div className="inline-flex items-center rounded-lg bg-[var(--surface)] p-0.5 border border-[var(--border)]">
-                            <button
-                                type="button"
-                                disabled={!actuator.isRemoteEnabled}
-                                onClick={() => !changingMode && handleQuickModeChange("Off")}
-                                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${!isManualOn
-                                    ? "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
-                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                    }`}
-                            >
-                                Off
-                            </button>
-                            <button
-                                type="button"
-                                disabled={!actuator.isRemoteEnabled}
-                                onClick={() => !changingMode && handleQuickModeChange("On")}
-                                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isManualOn
-                                    ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
-                                    : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                    }`}
-                            >
-                                On
-                            </button>
-                        </div>
-
-                        {/* Override Dropdown */}
-                        {actuator.isRemoteEnabled && (
-                            <div className="relative" ref={overrideRef}>
+                        {showMenu && (
+                            <div className="relative" ref={menuRef}>
                                 <button
                                     type="button"
-                                    aria-expanded={overrideOpen}
-                                    aria-haspopup="dialog"
-                                    onClick={() => {
-                                        setMenuOpen(false);
-                                        setOverrideOpen((prev) => !prev);
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOverrideOpen(false);
+                                        setMenuOpen((prev) => !prev);
                                     }}
-                                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer ${hasActiveOverride
-                                        ? "border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
-                                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
-                                        }`}
+                                    aria-label={`Options for ${actuator.name}`}
+                                    aria-expanded={menuOpen}
+                                    aria-haspopup="menu"
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-hint)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] cursor-pointer transition-colors"
                                 >
-                                    <span>
-                                        {hasActiveOverride
-                                            ? `Override: ${appliedOverrideState ? "ON" : "OFF"}`
-                                            : "Override"}
-                                    </span>
-                                    <ChevronDown
-                                        size={13}
-                                        className={`transition-transform duration-150 ${overrideOpen ? "rotate-180" : ""}`}
-                                    />
+                                    <MoreVertical size={15} />
                                 </button>
 
-                                {overrideOpen && (
+                                {menuOpen && (
                                     <div
-                                        role="dialog"
-                                        aria-label="Manual override settings"
-                                        className="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-[var(--card-border)] bg-[var(--surface)] p-3.5 shadow-lg z-30 space-y-3"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="absolute right-0 top-full mt-1 w-52 rounded-xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 shadow-xl py-1.5 z-30 text-left"
                                     >
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-semibold text-[var(--foreground)]">
-                                                Manual Override
-                                            </span>
-                                            <div className="inline-flex items-center rounded-md bg-[var(--surface-muted)] border border-[var(--border)] p-0.5">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setOverrideState(false)}
-                                                    className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${!overrideState
-                                                        ? "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
-                                                        : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                                        }`}
-                                                >
-                                                    Off
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setOverrideState(true)}
-                                                    className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${overrideState
-                                                        ? "bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A]"
-                                                        : "text-[var(--text-hint)] hover:text-[var(--foreground)]"
-                                                        }`}
-                                                >
-                                                    On
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div>
-                                            <label
-                                                htmlFor={`override-duration-${actuator.id}`}
-                                                className="block text-[11px] font-medium text-[var(--text-hint)] mb-1"
-                                            >
-                                                Duration
-                                            </label>
-                                            <select
-                                                id={`override-duration-${actuator.id}`}
-                                                value={overrideDuration === null ? "" : String(overrideDuration)}
-                                                onChange={(e) =>
-                                                    setOverrideDuration(e.target.value === "" ? null : Number(e.target.value))
-                                                }
-                                                className="w-full h-9 rounded-lg border border-[var(--input-border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--foreground)] focus:border-[var(--color-primary)] dark:focus:border-[var(--color-accent-mint)] focus:outline-none cursor-pointer"
-                                            >
-                                                {DURATION_PRESETS.map((p) => (
-                                                    <option key={p.label} value={p.minutes === null ? "" : String(p.minutes)}>
-                                                        {p.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-
-                                        <div className="flex items-center gap-2">
+                                        {isAdmin && (
                                             <button
                                                 type="button"
-                                                onClick={async () => {
-                                                    await handleApplyOverride();
-                                                    setOverrideOpen(false);
+                                                onClick={() => {
+                                                    setMenuOpen(false);
+                                                    onUpdateActuator?.(actuator);
                                                 }}
-                                                disabled={settingOverride || clearingOverride}
-                                                className="flex-1 h-8 rounded-lg bg-[var(--color-primary)] dark:bg-[var(--color-accent-mint)] text-white dark:text-[#001A1A] text-xs font-medium hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
                                             >
-                                                {settingOverride ? "Applying…" : "Apply"}
+                                                <Settings2 size={12} />
+                                                <span>Update Actuator</span>
                                             </button>
-                                            {hasActiveOverride && (
+                                        )}
+
+                                        {hasActiveOverride && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMenuOpen(false);
+                                                    handleClearOverride();
+                                                }}
+                                                disabled={clearingOverride}
+                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition text-left cursor-pointer disabled:opacity-50"
+                                            >
+                                                <RotateCcw size={12} />
+                                                <span>Clear Override</span>
+                                            </button>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setMenuOpen(false);
+                                                onRename(actuator);
+                                            }}
+                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                        >
+                                            <Tag size={12} />
+                                            <span>Rename Actuator</span>
+                                        </button>
+
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMenuOpen(false);
+                                                    onUpdateArea?.(actuator);
+                                                }}
+                                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-[#E8F2EF] dark:hover:bg-[#102A27] hover:text-[#004C4B] dark:hover:text-[#00E5A3] transition text-left cursor-pointer"
+                                            >
+                                                <MapPin size={12} />
+                                                <span>Update Actuator Areas</span>
+                                            </button>
+                                        )}
+
+                                        {isAdmin && (
+                                            <>
+                                                <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
                                                 <button
                                                     type="button"
-                                                    onClick={async () => {
-                                                        await handleClearOverride();
-                                                        setOverrideOpen(false);
+                                                    onClick={() => {
+                                                        setMenuOpen(false);
+                                                        onDelete?.(actuator);
                                                     }}
-                                                    disabled={clearingOverride || settingOverride}
-                                                    className="h-8 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors disabled:opacity-50 cursor-pointer"
+                                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition text-left cursor-pointer"
                                                 >
-                                                    {clearingOverride ? "…" : "Clear"}
+                                                    <Trash2 size={12} />
+                                                    <span>Delete Actuator</span>
                                                 </button>
-                                            )}
-                                        </div>
+                                            </>
+                                        )}
                                     </div>
                                 )}
                             </div>
                         )}
                     </div>
+                </td>
+            </tr>
+
+            {typeof document !== "undefined" &&
+                createPortal(
+                    <>
+                        <ActuatorRulesModal
+                            actuator={actuator}
+                            isOpen={isRulesOpen}
+                            canManage={canManage}
+                            sensorsList={sensors}
+                            onClose={() => setIsRulesOpen(false)}
+                            onRulesChanged={handleRulesChanged}
+                        />
+                        <ActuatorSchedulesModal
+                            actuator={actuator}
+                            isOpen={isSchedulesOpen}
+                            canManage={canManage}
+                            onClose={() => setIsSchedulesOpen(false)}
+                            onSchedulesChanged={onModeChanged}
+                        />
+                    </>,
+                    document.body
                 )}
-
-                {modeError && (
-                    <p className="text-xs text-red-600 dark:text-red-400">{modeError}</p>
-                )}
-            </div>
-
-            {/* Footer: Rules, Schedule, History */}
-            <div className="pt-2.5 border-t border-[var(--border)] flex items-center gap-2 flex-wrap">
-                <button
-                    type="button"
-                    onClick={() => setIsRulesOpen(true)}
-                    className="inline-flex h-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
-                    title="Configure Auto Rules"
-                >
-                    Rules
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setIsSchedulesOpen(true)}
-                    className="inline-flex h-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
-                    title="Configure Actuator Schedules"
-                >
-                    Schedule
-                </button>
-                <button
-                    type="button"
-                    onClick={handleGoToHistory}
-                    className="inline-flex h-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
-                    title="View Actuator History"
-                >
-                    History
-                </button>
-            </div>
-
-            {/* Actuator Auto Rules Modal */}
-            <ActuatorRulesModal
-                actuator={actuator}
-                isOpen={isRulesOpen}
-                canManage={canManage}
-                sensorsList={sensors}
-                onClose={() => setIsRulesOpen(false)}
-                onRulesChanged={handleRulesChanged}
-            />
-
-            {/* Actuator Schedules Modal */}
-            <ActuatorSchedulesModal
-                actuator={actuator}
-                isOpen={isSchedulesOpen}
-                canManage={canManage}
-                onClose={() => setIsSchedulesOpen(false)}
-                onSchedulesChanged={onModeChanged}
-            />
-        </article>
+        </>
     );
 }
